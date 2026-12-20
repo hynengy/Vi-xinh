@@ -667,7 +667,7 @@ def google_auth_redirect_callback():
     user_obj["name"] = user_obj.get("full_name") or user_obj.get("name") or "Người dùng"
     user_obj["avatar"] = user_obj.get("avatar_url") or "assets/logo.jpg"
     token_json = py_json.dumps(payload["access_token"])
-    user_json = py_json.dumps(user_obj)
+    user_json = py_json.dumps(user_obj, default=str)
     return (
         "<!DOCTYPE html><html lang='vi'><meta charset='utf-8'><body>"
         "<script>"
