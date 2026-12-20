@@ -63,6 +63,7 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
   }
 
   Future<void> _captureFromCamera() async {
+    if (_isProcessing) return;
     if (_camera != null && _camera!.value.isInitialized) {
       try {
         final shot = await _camera!.takePicture();
@@ -70,13 +71,28 @@ class _ReceiptScannerScreenState extends State<ReceiptScannerScreen> {
         return;
       } catch (_) {}
     }
-    final photo = await _picker.pickImage(source: ImageSource.camera);
-    if (photo != null) await _processImageFile(File(photo.path));
+    try {
+      final photo = await _picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+      if (photo != null) await _processImageFile(File(photo.path));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không mở được camera. Hãy cấp quyền Camera cho Ví Xinh ($e)')),
+      );
+    }
   }
 
   Future<void> _pickFromGallery() async {
-    final image = await _picker.pickImage(source: ImageSource.gallery);
-    if (image != null) await _processImageFile(File(image.path));
+    if (_isProcessing) return;
+    try {
+      final image = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+      if (image != null) await _processImageFile(File(image.path));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không truy cập được thư viện ảnh. Hãy cấp quyền Ảnh cho Ví Xinh ($e)')),
+      );
+    }
   }
 
   Future<void> _processImageFile(File file) async {

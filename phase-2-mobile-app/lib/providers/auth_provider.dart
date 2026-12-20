@@ -1,18 +1,24 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../services/database_helper.dart';
+import '../services/sync_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final DatabaseHelper _db = DatabaseHelper.instance;
+  final SyncService _api = SyncService();
 
   UserModel? _user;
+  String? _jwtToken;
   bool _loading = true;
   bool _unlocked = true;
   bool _biometricEnabled = false;
   bool _reminderEnabled = true;
 
   UserModel? get user => _user;
+  String? get jwtToken => _jwtToken;
   bool get isLoggedIn => _user != null;
   bool get isLoading => _loading;
   bool get isUnlocked => _unlocked;
@@ -25,6 +31,7 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     _reminderEnabled = prefs.getBool('vx_reminder') ?? true;
+    _jwtToken = prefs.getString('vx_jwt_token');
     final uid = prefs.getInt('vx_user_id');
     if (uid != null) {
       _user = await _db.getUserById(uid);
@@ -51,10 +58,41 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> login(String identity, String password) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('${_api.baseUrl}/api/auth/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'identifier': identity.trim(), 'password': password}),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final token = data['access_token'] as String?;
+        if (token != null && token.isNotEmpty) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('vx_jwt_token', token);
+          _jwtToken = token;
+        }
+      }
+    } catch (_) {}
+
     final found = await _db.loginUser(identity, password);
     if (found == null) return false;
     await _persistSession(found);
     return true;
+  }
+
+  Future<Map<String, dynamic>> sendOtpToGmail(String email) async {
+    return _api.sendOtp(email, purpose: 'reset');
+  }
+
+  Future<Map<String, dynamic>> resetPasswordWithOtp({
+    required String email,
+    required String otp,
+    required String newPassword,
+  }) async {
+    return _api.resetPassword(email: email, otp: otp, newPassword: newPassword);
   }
 
   Future<bool> loginDemo() async {
@@ -89,6 +127,8 @@ class AuthProvider with ChangeNotifier {
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('vx_user_id');
+    await prefs.remove('vx_jwt_token');
+    _jwtToken = null;
     _user = null;
     _unlocked = true;
     notifyListeners();

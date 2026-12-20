@@ -4,6 +4,33 @@
  * Budget, Savings, Recurring, Stats (bar chart, pie, calendar)
  */
 
+// Tự động đính kèm JWT Bearer Token vào mọi request /api/* khi gọi qua API Gateway
+(function setupJwtFetchInterceptor(){
+    if(typeof window === 'undefined' || !window.fetch || window.__vxJwtPatched) return;
+    window.__vxJwtPatched = true;
+    const origFetch = window.fetch.bind(window);
+    let jwtWarned = false;
+    window.fetch = async function(input, init = {}){
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        const token = localStorage.getItem('vx_jwt_token') || '';
+        if(token && url.startsWith('/api/')){
+            const headers = new Headers(init.headers || (typeof input !== 'string' && input.headers) || {});
+            if(!headers.has('Authorization')){
+                headers.set('Authorization', 'Bearer ' + token);
+            }
+            init = Object.assign({}, init, { headers });
+        }
+        const res = await origFetch(input, init);
+        if(res.status === 401 && url.startsWith('/api/') && !url.startsWith('/api/auth/') && !jwtWarned && S && S.loggedIn){
+            jwtWarned = true;
+            if(typeof toast === 'function'){
+                toast('Phiên JWT chưa có hoặc đã hết hạn. Vui lòng Đăng xuất và Đăng nhập lại để cấp JWT mới.', 'warning');
+            }
+        }
+        return res;
+    };
+})();
+
 const S = {
     loggedIn:false, user:null, balVis:true, txType:'expense', selCat:'food',
     calY:2026, calM:9, transactions:[], budgets:[], savings:[], recurring:[], camStream:null
@@ -147,7 +174,6 @@ function togForm(id){document.getElementById(id).classList.toggle('active')}
 
 // ===== AUTHENTICATION (REAL EMAIL, REAL PHONE, CAPTCHA & FORGOT PW OTP) =====
 let currentCaptchaCode = '';
-let forgotOtpCode = '';
 let forgotOtpTimer = null;
 
 // Sinh chuỗi mã chống bot ngẫu nhiên (chữ & số dễ nhìn)
@@ -250,6 +276,96 @@ function swAuthTab(tab){
     switchAuthTab(tab);
 }
 
+let googleAuthClientId = '';
+let googleAuthReady = false;
+
+async function initGoogleSignIn() {
+    const container = document.getElementById('googleBtnContainer');
+    if (!container) return;
+    try {
+        const res = await fetch('/api/auth/google/config');
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (!cfg.enabled || !cfg.client_id) return;
+        googleAuthClientId = cfg.client_id;
+
+        const renderGsi = () => {
+            if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
+            window.google.accounts.id.initialize({
+                client_id: googleAuthClientId,
+                callback: handleGoogleCredentialResponse,
+            });
+            container.innerHTML = '';
+            window.google.accounts.id.renderButton(container, {
+                theme: 'outline',
+                size: 'large',
+                text: 'signin_with',
+                shape: 'pill',
+                locale: 'vi',
+                width: Math.min(340, container.offsetWidth || 300),
+            });
+            googleAuthReady = true;
+            return true;
+        };
+
+        if (!renderGsi()) {
+            let tries = 0;
+            const timer = setInterval(() => {
+                tries++;
+                if (renderGsi() || tries > 20) clearInterval(timer);
+            }, 300);
+        }
+    } catch (_) {}
+}
+
+function handleGoogleFallbackClick() {
+    if (!googleAuthClientId) {
+        toast('Chưa cấu hình GOOGLE_CLIENT_ID trong .env để bật đăng nhập Google.', 'warning');
+        return;
+    }
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+        window.google.accounts.id.prompt();
+    } else {
+        toast('Đang tải Google Sign-In, vui lòng thử lại sau giây lát.', 'info');
+    }
+}
+
+async function handleGoogleCredentialResponse(response) {
+    if (!response || !response.credential) {
+        toast('Không nhận được thông tin xác thực từ Google.', 'error');
+        return;
+    }
+    try {
+        const res = await fetch('/api/auth/google', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ credential: response.credential }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            const u = data.user;
+            u.name = u.full_name || u.name || (u.email ? u.email.split('@')[0] : 'Người dùng');
+            u.avatar = u.avatar_url || 'assets/logo.jpg';
+            S.loggedIn = true;
+            S.user = u;
+            if (data.access_token) localStorage.setItem('vx_jwt_token', data.access_token);
+            localStorage.setItem('vx_u', JSON.stringify(u));
+            localStorage.setItem('vx_last_user', JSON.stringify(u));
+            updateBioLoginUI();
+            enterApp();
+            toast(`Đăng nhập Google thành công: ${u.name}`, 'success');
+        } else {
+            toast(data.error || 'Đăng nhập Google thất bại.', 'error');
+        }
+    } catch (_) {
+        toast('Không thể kết nối máy chủ để xác thực Google.', 'error');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initGoogleSignIn();
+});
+
 function quickFillAccount(email, pw){
     switchAuthTab('login');
     const emInp = document.getElementById('loginEmail');
@@ -307,6 +423,7 @@ async function handleLogin(e){
             saveRegisteredUser(u, pw);
             S.loggedIn = true;
             S.user = u;
+            if (data.access_token) localStorage.setItem('vx_jwt_token', data.access_token);
             localStorage.setItem('vx_u', JSON.stringify(u));
             localStorage.setItem('vx_last_user', JSON.stringify(u));
             const remChk = document.getElementById('rememberMeCheck');
@@ -462,6 +579,7 @@ async function handleRegister(e){
             saveRegisteredUser(u, pw);
             S.loggedIn = true;
             S.user = u;
+            if (data.access_token) localStorage.setItem('vx_jwt_token', data.access_token);
             localStorage.setItem('vx_u', JSON.stringify(u));
             localStorage.setItem('vx_last_user', JSON.stringify(u));
             enterApp();
@@ -508,8 +626,8 @@ function closeForgotPwModal(){
 
 async function sendForgotOtpCode(){
     const contact = document.getElementById('forgotContact').value.trim();
-    if(!contact){
-        toast('Chưa nhập Email hoặc SĐT.', 'error');
+    if(!contact || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)){
+        toast('Vui lòng nhập địa chỉ Gmail/Email hợp lệ.', 'error');
         document.getElementById('forgotContact').focus();
         return;
     }
@@ -525,21 +643,11 @@ async function sendForgotOtpCode(){
             body: JSON.stringify({ contact: contact, purpose: 'reset' })
         });
 
-        if(res.ok){
-            const data = await res.json();
-            if(data.real_email_sent){
-                forgotOtpCode = null;
-                document.getElementById('forgotOtpDisplayBox').style.display = 'none';
-                toast(`Mã OTP đã được gửi đến email ${contact}! Vui lòng kiểm tra hộp thư.`, 'success');
-            } else {
-                forgotOtpCode = data.otp;
-                document.getElementById('forgotOtpDisplayVal').textContent = data.otp;
-                document.getElementById('forgotOtpDisplayBox').style.display = 'block';
-                toast(`Mã OTP (Demo): ${data.otp}`, 'success');
-            }
+        const data = await res.json().catch(() => ({}));
+        if(res.ok && data.real_email_sent){
+            toast(`Mã OTP đã được gửi đến Gmail ${data.contact || contact}! Vui lòng kiểm tra hộp thư.`, 'success');
         } else {
-            const data = await res.json();
-            toast(data.error || 'Không tìm thấy tài khoản gắn với thông tin này.', 'error');
+            toast(data.error || 'Không thể gửi mã OTP qua Gmail. Vui lòng thử lại.', 'error');
             btn.disabled = false;
             btn.textContent = 'Gửi mã';
             return;
@@ -560,38 +668,9 @@ async function sendForgotOtpCode(){
         }, 1000);
 
     } catch(e) {
-        const regUsers = getRegisteredUsers();
-        const found = regUsers.find(x => matchUserContact(x, contact));
-        if(found){
-            const fakeOtp = Math.floor(100000 + Math.random() * 900000).toString();
-            forgotOtpCode = fakeOtp;
-            document.getElementById('forgotOtpDisplayVal').textContent = fakeOtp;
-            document.getElementById('forgotOtpDisplayBox').style.display = 'block';
-            toast(`Mã OTP (Ngoại tuyến): ${fakeOtp}`, 'info');
-            let sec = 60;
-            clearInterval(forgotOtpTimer);
-            forgotOtpTimer = setInterval(()=>{
-                sec--;
-                if(sec <= 0){
-                    clearInterval(forgotOtpTimer);
-                    btn.disabled = false;
-                    btn.textContent = 'Gửi lại mã';
-                } else {
-                    btn.textContent = `${sec}s`;
-                }
-            }, 1000);
-        } else {
-            toast('Không tìm thấy tài khoản gắn với Email/SĐT này.', 'error');
-            btn.disabled = false;
-            btn.textContent = 'Gửi mã';
-        }
-    }
-}
-
-function autoFillForgotOtp(){
-    if(forgotOtpCode){
-        document.getElementById('forgotOtp').value = forgotOtpCode;
-        toast('Đã điền mã OTP.', 'info');
+        toast('Không thể kết nối máy chủ để gửi mã OTP qua Gmail.', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Gửi mã';
     }
 }
 
@@ -625,6 +704,7 @@ async function handleResetPassword(e){
             saveRegisteredUser(u, newPw);
             S.loggedIn = true;
             S.user = u;
+            if (data.access_token) localStorage.setItem('vx_jwt_token', data.access_token);
             localStorage.setItem('vx_u', JSON.stringify(u));
             localStorage.setItem('vx_last_user', JSON.stringify(u));
             closeForgotPwModal();
@@ -635,22 +715,7 @@ async function handleResetPassword(e){
             toast(data.error || 'Mã xác thực không chính xác hoặc đã hết hạn.', 'error');
         }
     } catch(err) {
-        const regUsers = getRegisteredUsers();
-        const found = regUsers.find(x => matchUserContact(x, contact));
-        if(found){
-            found.password = newPw;
-            found.pw = newPw;
-            saveRegisteredUser(found, newPw);
-            S.loggedIn = true;
-            S.user = found;
-            localStorage.setItem('vx_u', JSON.stringify(found));
-            localStorage.setItem('vx_last_user', JSON.stringify(found));
-            closeForgotPwModal();
-            enterApp();
-            toast('Đặt lại mật khẩu thành công.', 'success');
-        } else {
-            toast('Không tìm thấy tài khoản để đặt lại mật khẩu.', 'error');
-        }
+        toast('Không thể kết nối máy chủ để xác thực OTP.', 'error');
     } finally {
         btn.classList.remove('loading');
         document.getElementById('btnResetPwTxt').textContent = 'Đặt lại mật khẩu';
@@ -661,6 +726,7 @@ function handleLogout(){
     S.loggedIn = false;
     S.user = null;
     localStorage.removeItem('vx_u');
+    localStorage.removeItem('vx_jwt_token');
     document.getElementById('app').classList.remove('active');
     document.getElementById('bnav').classList.remove('active');
     document.getElementById('loginPage').style.display = 'flex';
@@ -1632,7 +1698,9 @@ async function sendReceiptToBackendOcr(fileOrBlob, previewSrc){
         // Phân loại danh mục theo dữ liệu thực từ OCR
         const merLower = (data.merchant_name || '').toLowerCase();
         let cat = 'food';
-        if(merLower.includes('trọ') || merLower.includes('phòng') || merLower.includes('điện') || merLower.includes('nước') || (data.amount >= 2000000)){
+        if(data.type === 'income'){
+            cat = data.suggested_category || 'salary';
+        } else if(merLower.includes('trọ') || merLower.includes('phòng') || merLower.includes('điện') || merLower.includes('nước') || (data.amount >= 2000000)){
             cat = 'bills';
         } else if(merLower.includes('mart') || merLower.includes('circle') || merLower.includes('store') || merLower.includes('siêu thị')){
             cat = 'shopping';
@@ -1642,7 +1710,9 @@ async function sendReceiptToBackendOcr(fileOrBlob, previewSrc){
 
         const detected = {
             merchant: data.merchant_name || 'Hóa đơn chưa rõ nguồn',
+            type: data.type === 'income' ? 'income' : 'expense',
             amount: Number(data.amount) || 0,
+            originalAmount: Number(data.amount) || 0,
             subtotal: Number(data.subtotal) || Number(data.amount) || 0,
             discount: Number(data.discount) || 0,
             vat: Number(data.vat) || 0,
@@ -1836,9 +1906,12 @@ function formatModelDisplayName(raw) {
         renderOcrItemsAndRawText(detected);
 
         setBillScope('personal');
-        // Kiểm tra xem đã cấu hình Google Cloud Vision API Key chưa
-        if(data.success === false || data.error_code === 'not_configured'){
+        // Chỉ hiện khung nhập key khi server thực sự chưa cấu hình GOOGLE_API_KEY
+        if(data.error_code === 'not_configured'){
             showApiKeyConfigBanner(data.error);
+        } else if(data.success === false){
+            hideApiKeyConfigBanner();
+            toast(data.error || 'Không thể nhận diện hóa đơn bằng Gemini AI.', 'error');
         } else {
             hideApiKeyConfigBanner();
             toast(`Nhận diện thành công: ${detected.merchant} (${fmt(detected.amount)})!`, 'success');
@@ -2046,6 +2119,9 @@ function updateOcrItemsTableSummary(){
     let finalAmount = itemsSum;
     if(discount > 0 || vat > 0){
         finalAmount = Math.max(0, itemsSum - discount + vat);
+    }
+    if(selectedCount === totalCount && S.lastOcr && S.lastOcr.originalAmount > 0){
+        finalAmount = S.lastOcr.originalAmount;
     }
 
     // Cập nhật tỷ lệ đã chọn (e.g. 7/7)
@@ -2365,7 +2441,7 @@ function showItemizedQrForMember(targetMember){
             </div>
 
             <div style="background:#FFF;padding:12px;border-radius:12px;display:inline-block;box-shadow:0 4px 14px rgba(0,0,0,0.06);margin-bottom:0.5rem">
-                <canvas id="itemizedQrCanvas" width="160" height="160" style="display:block"></canvas>
+                <img id="itemizedQrImg" alt="VietQR" width="160" height="160" style="background:#fff;border-radius:10px;object-fit:contain;display:block">
             </div>
             
             <div style="font-size:1.2rem;font-weight:900;color:var(--primary);margin-bottom:0.15rem">${fmt(amt)}</div>
@@ -2390,8 +2466,8 @@ function showItemizedQrForMember(targetMember){
 
     openQrModal();
     setTimeout(() => {
-        const cv = document.getElementById('itemizedQrCanvas');
-        if(cv) drawMockVietQr(cv, amt, memo);
+        const img = document.getElementById('itemizedQrImg');
+        if(img) renderVietQr(img, amt, memo);
     }, 50);
 }
 
@@ -2485,15 +2561,15 @@ async function saveOcr(){
             cat: data.cat || 'other',
             date: dateStr,
             time: nowStr,
-            type: 'expense',
-            note: data.notes || 'Chi tiêu cá nhân (100%)'
+            type: data.type || 'expense',
+            note: data.notes || (data.type === 'income' ? 'Thu nhập từ hóa đơn/phiếu lương' : 'Chi tiêu cá nhân (100%)')
         });
         saveStateToStorage();
         sendBE({
             user_id: curUid,
             merchant_name: data.merchant,
             amount: data.amount,
-            type: 'expense',
+            type: data.type || 'expense',
             transaction_date: dateStr,
             category: data.cat || 'other',
             notes: data.notes || '',
@@ -2589,7 +2665,7 @@ function showQuickSplitQrModal(merchant, totalAmt, count, perPerson){
             <div style="font-size:0.85rem;font-weight:800;color:var(--text);margin-bottom:0.15rem">Mã VietQR</div>
             <div style="font-size:0.7rem;color:var(--text3);margin-bottom:0.4rem">Quét bằng ứng dụng ngân hàng</div>
             <div class="qr-frame" style="margin-bottom:0.4rem">
-                <canvas id="quickSplitQrCanvas" width="160" height="160"></canvas>
+                <img id="quickSplitQrImg" alt="VietQR" width="160" height="160" style="background:#fff;border-radius:10px;object-fit:contain">
             </div>
             <div style="font-size:1.15rem;font-weight:900;color:var(--primary);margin-bottom:0.4rem">${fmt(perPerson)} / người</div>
             <div class="qr-details" style="padding:0.55rem;margin-bottom:0.5rem">
@@ -2610,8 +2686,8 @@ function showQuickSplitQrModal(merchant, totalAmt, count, perPerson){
 
     openQrModal();
     setTimeout(()=>{
-        const cv = document.getElementById('quickSplitQrCanvas');
-        if(cv) drawMockVietQr(cv, perPerson, memo);
+        const img = document.getElementById('quickSplitQrImg');
+        if(img) renderVietQr(img, perPerson, memo);
     }, 50);
 }
 

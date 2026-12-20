@@ -4,10 +4,12 @@
 > **Định hướng Đề tài:** **Hướng 3 — Ứng dụng Mô hình Ngôn ngữ lớn qua API (Gemini API)**  
 > 
 > 🌐 **Live Web Demo:** [https://vi-xinh.vercel.app](https://vi-xinh.vercel.app)  
-> 📱 **Bản cài đặt Android APK (Release):** [Vi-Xinh-Android.apk](file:///c:/Users/Lenovo/Downloads/Ví%20Xinh/Vi-Xinh-Android.apk) *(~80.9 MB — Trỏ trực tiếp Cloud Production, dùng được trên cả 4G/5G/Wi-Fi)*  
-> 🧪 **Kiểm thử tự động (Unit Tests):** `50/50 tests pytest PASSED (100%)`  
+> 🐳 **Microservices + Docker Compose:** `docker compose up -d --build` -> `http://localhost:8000` (Swagger: `/docs`, Health: `/health`)  
+> 📱 **Bản cài đặt Android APK (Release):** [Vi-Xinh-Android.apk](Vi-Xinh-Android.apk) *(~80.9 MB — Flutter Native đồng bộ API Gateway & JWT)*  
+> 🧪 **Kiểm thử tự động:** `57/57 tests pytest PASSED` & `31/31 Flutter tests PASSED`  
+> 🔐 **Xác thực:** JWT (HS256), Đăng nhập Google (OAuth 2.0) & OTP Gmail SMTP thật  
 > ☁️ **Cơ sở dữ liệu:** Cloud Database PostgreSQL (Neon.tech SSL) + Fallback SQLite Offline  
-> 🔑 **API Key chuẩn hóa:** Duy nhất 1 biến `GOOGLE_API_KEY` từ [Google AI Studio](https://aistudio.google.com/)
+> 🔑 **Biến môi trường chính:** `GOOGLE_API_KEY`, `GOOGLE_CLIENT_ID`, `SMTP_USER`, `SMTP_PASSWORD` (trong `phase-1-web-demo/.env`)
 
 ---
 
@@ -48,8 +50,8 @@ Bảng phân chia trách nhiệm và tỷ lệ đóng góp của 05 thành viên
 |:---:|:---|:---:|:---|:---|:---|
 | 1 | **Nguyễn Thúy Hiền** *(Nhóm trưởng)* | **22%** | **Quản Trị Dự Án & Prompt Engineering** | Lập kế hoạch, quản lý tiến độ; thiết kế System Prompt tài chính chuyên sâu; xây dựng tập luật Few-shot rules trích xuất hóa đơn tiếng Việt; đánh giá chất lượng phản hồi của Gemini qua các mẫu thực tế. | `phase-1-web-demo/backend/prompts/receipt_prompt.py` |
 | 2 | **Lê Thị Dịu** | **21%** | **Database Architect & Financial Analytics** | Thiết kế CSDL quan hệ (PostgreSQL / SQLite); phát triển thuật toán quản lý ngân sách cá nhân, phân loại danh mục, tính toán chi phí định kỳ và cơ chế đồng bộ giao dịch. | `phase-1-web-demo/backend/database/db_manager.py`<br>`phase-1-web-demo/backend/core/wallet_logic.py` |
-| 3 | **Lê Tiến Quân** | **19%** | **UI/UX Frontend & Mobile Shell** | Thiết kế Dashboard tương tác PWA, Mobile Hardware Frame (440px bo góc), giao diện Review 4 cột kiểm tra hóa đơn, Trung tâm thông báo và tích hợp hiển thị chỉ số đo lường Latency (ms), Token Usage, Chi phí VNĐ. | `css/style.css`<br>`index.html`<br>`review.html`<br>`phase-2-mobile-app/` |
-| 4 | **Lê Ngọc Duy** | **19%** | **Structured Output & Schema Validation** | Xây dựng JSON Schema kiểm soát đầu ra của LLM; phát triển bộ lọc Regex Validator dự phòng (`ReceiptParser`), kiểm tra toàn vẹn số học ($SL \times Đơn\ giá = Thành\ tiền$) và xử lý hóa đơn tiền trọ tổng kép. | `phase-1-web-demo/backend/extractor/regex_parser.py`<br>`phase-1-web-demo/backend/extractor/rules.py` |
+| 3 | **Lê Ngọc Duy** | **19%** | **UI/UX Frontend & Mobile Shell** | Thiết kế Dashboard tương tác PWA, Mobile Hardware Frame (440px bo góc), giao diện Review 4 cột kiểm tra hóa đơn, Trung tâm thông báo và tích hợp hiển thị chỉ số đo lường Latency (ms), Token Usage, Chi phí VNĐ. | `css/style.css`<br>`index.html`<br>`review.html`<br>`phase-2-mobile-app/` |
+| 4 | **Lê Tiến Quân** | **19%** | **Structured Output & Schema Validation** | Xây dựng JSON Schema kiểm soát đầu ra của LLM; phát triển bộ lọc Regex Validator dự phòng (`ReceiptParser`), kiểm tra toàn vẹn số học ($SL \times Đơn\ giá = Thành\ tiền$) và xử lý hóa đơn tiền trọ tổng kép. | `phase-1-web-demo/backend/extractor/regex_parser.py`<br>`phase-1-web-demo/backend/extractor/rules.py` |
 | 5 | **Nguyễn Việt Anh** | **19%** | **LLM Backend, Optimization & CI/CD** | Tích hợp Google Gemini Flash Lite API qua Google AI Studio; thuật toán nén ảnh thích ứng giảm token & độ trễ; module AI Financial Advisor; cấu hình triển khai Vercel Serverless và tự động hóa kiểm thử (pytest). | `phase-1-web-demo/backend/llm/gemini_extractor.py`<br>`phase-1-web-demo/backend/core/config.py`<br>`api/index.py`<br>`tests/` |
 | | **TỔNG CỘNG** | **100%** | | | |
 
@@ -152,25 +154,8 @@ Ví Xinh/
 
 ---
 
-## 6. TÀI LIỆU HỖ TRỢ BẢO VỆ ĐỒ ÁN (FAQ DEFENSE)
 
-### ❓ Câu 1: Tại sao nhóm chọn Gemini Flash Lite (`gemini-flash-lite-latest`) qua Google AI Studio?
-> **Trả lời:**
-> 1. *So với OCR truyền thống:* OCR thuần chỉ nhận diện ký tự đơn lẻ, không hiểu bố cục bảng và ngữ nghĩa tiếng Việt. Gemini là mô hình thị giác - ngôn ngữ (Multimodal VLM), đọc hiểu trực tiếp bố cục không gian của bức ảnh hóa đơn.
-> 2. *So với GPT-4o:* Gemini Flash Lite có tốc độ phản hồi cực nhanh (~1.5s - 2.5s) và chi phí siêu rẻ ($0.075/1M token so với $2.5 - $5.0 của GPT-4o), hoàn toàn phù hợp với bài toán quản lý tài chính thực tế cần phản hồi tức thì và tiết kiệm chi phí.
-> 3. *Tên gọi chuẩn hóa:* Endpoint `gemini-flash-lite-latest` là chuẩn thế hệ mới nhất của Google AI Studio (thay thế cho alias cũ `gemini-1.5-flash`).
-
-### ❓ Câu 2: Làm sao đảm bảo LLM không sinh thông tin giả mạo (Hallucination)?
-> **Trả lời:**
-> Áp dụng cơ chế **Structured Outputs** ràng buộc cứng bằng JSON Schema. Gemini bị cưỡng chế trả về duy nhất định dạng JSON thuần theo schema đã định sẵn, không có bất kỳ văn bản chào hỏi dư thừa nào. Đồng thời bộ kiểm tra đối chiếu lại phép tính số học để phát hiện sai lệch.
-
-### ❓ Câu 3: Khi mất mạng hoặc hết quota API thì hệ thống xử lý ra sao?
-> **Trả lời:**
-> Nhóm áp dụng cơ chế **Dual Engine Fallback**: Hệ thống tích hợp sẵn module `ReceiptParser` dùng biểu thức chính quy (Regex) tiếng Việt độc lập. Khi API gặp lỗi kết nối hoặc HTTP 429, hệ thống tự động kích hoạt bộ bóc tách nội bộ, đảm bảo ứng dụng không bao giờ bị dừng đột ngột.
-
----
-
-## 7. PHỤ LỤC CÀI ĐẶT CHI TIẾT (WEB & ANDROID APK)
+## PHỤ LỤC CÀI ĐẶT CHI TIẾT (WEB & ANDROID APK)
 
 ### 📱 Phụ lục A: Hướng dẫn Cài đặt & Sử dụng Ứng dụng Android (File APK)
 

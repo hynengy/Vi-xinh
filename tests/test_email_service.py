@@ -45,16 +45,54 @@ def test_auth_send_otp_api_not_found(client=None):
         assert "không tìm thấy" in data["error"].lower()
 
 
-def test_auth_send_otp_api_success():
+def test_auth_send_otp_api_success(monkeypatch):
     # Tạo user test
     test_email = "tester_otp@vixinh.vn"
     user = db.get_user_by_contact(test_email)
     if not user:
         user = db.register_user("Tester OTP", email=test_email, phone="0988776655", password="password123")
 
+    captured = {}
+
+    def fake_send_otp_email(to_email, otp_code, user_name="Bạn", purpose="reset"):
+        captured["to_email"] = to_email
+        captured["otp_code"] = otp_code
+        return {"sent": True, "provider": "smtp", "message": "OK"}
+
+    monkeypatch.setattr("backend.app.send_otp_email", fake_send_otp_email)
+
     with app.test_client() as c:
         res = c.post("/api/auth/otp/send", json={"contact": test_email, "purpose": "reset"})
         assert res.status_code == 200
         data = res.get_json()
         assert data["success"] is True
-        assert "otp" in data or data.get("real_email_sent") is True
+        assert data.get("real_email_sent") is True
+        assert "otp" not in data
+        assert captured["to_email"] == test_email
+
+        # Hardcoded bypass codes must be rejected
+        bad = c.post("/api/auth/otp/verify", json={"contact": test_email, "otp": "889966"})
+        assert bad.status_code == 400
+
+        # Real OTP sent to email must succeed
+        ok = c.post("/api/auth/otp/verify", json={"contact": test_email, "otp": captured["otp_code"]})
+        assert ok.status_code == 200
+        assert ok.get_json()["success"] is True
+
+
+def test_auth_send_otp_api_fails_without_smtp(monkeypatch):
+    test_email = "tester_otp@vixinh.vn"
+    user = db.get_user_by_contact(test_email)
+    if not user:
+        db.register_user("Tester OTP", email=test_email, phone="0988776655", password="password123")
+
+    monkeypatch.setattr(
+        "backend.app.send_otp_email",
+        lambda **kwargs: {"sent": False, "provider": "mock", "reason": "no_credentials", "message": "Chưa cấu hình SMTP"},
+    )
+
+    with app.test_client() as c:
+        res = c.post("/api/auth/otp/send", json={"contact": test_email, "purpose": "reset"})
+        assert res.status_code == 503
+        data = res.get_json()
+        assert "otp" not in data

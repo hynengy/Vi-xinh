@@ -256,13 +256,23 @@ class DartReceiptExtractor {
       return '$y-$m-$d';
     }
 
-    // Room rent format: Tháng MM/YYYY
+    // Room rent format: Tháng MM/YYYY or /MM/YYYY when OCR drops leading day
     final monthMatch = RegExp(r'tháng\s*(\d{1,2})[\/\-](\d{4})', caseSensitive: false)
         .firstMatch(fullText);
     if (monthMatch != null) {
       final m = monthMatch.group(1)!.padLeft(2, '0');
       final y = monthMatch.group(2)!;
       return '$y-$m-01';
+    }
+    final slashMonthMatch = RegExp(r'(?:^|[\s|])/(\d{1,2})/(\d{4})\b')
+        .firstMatch(fullText);
+    if (slashMonthMatch != null) {
+      final mInt = int.tryParse(slashMonthMatch.group(1)!) ?? 0;
+      if (mInt >= 1 && mInt <= 12) {
+        final m = mInt.toString().padLeft(2, '0');
+        final y = slashMonthMatch.group(2)!;
+        return '$y-$m-01';
+      }
     }
 
     return DateTime.now().toIso8601String().substring(0, 10);
@@ -986,10 +996,26 @@ class DartReceiptExtractor {
       notesList.add('Món: $summary${items.length > 3 ? ' (+${items.length - 3})' : ''}');
     }
 
+    final rawLower = rawOcr.toLowerCase();
+    const incomeKeywords = [
+      'phiếu lương', 'phieu luong', 'bảng lương', 'bang luong',
+      'tiền lương', 'tien luong', 'lương tháng', 'luong thang',
+      'salary', 'payroll', 'tiền thưởng', 'tien thuong',
+      'nhận tiền', 'nhan tien', 'tiền vào', 'tien vao',
+      'chuyển khoản đến', 'chuyen khoan den', 'ghi có', 'ghi co',
+      'cộng tiền', 'cong tien', 'hoàn tiền', 'hoan tien',
+    ];
+    final isIncome = incomeKeywords.any((kw) => rawLower.contains(kw));
+    final txType = isIncome ? 'income' : 'expense';
+    if (isIncome) {
+      cat = 'salary';
+    }
+
     return TransactionModel(
       userId: 1,
       merchantName: merchant,
       amount: total,
+      type: txType,
       transactionDate: date,
       transactionTime: timeStr,
       category: cat,

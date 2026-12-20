@@ -14,7 +14,7 @@ from flask_cors import CORS
 try:
     from .core.config import UPLOAD_FOLDER, FRONTEND_DIR, ALLOWED_EXTENSIONS, DB_PATH, DATABASE_URL
     from .core.pipeline import ProcessingPipeline
-    from .core.email_service import send_otp_email, is_smtp_configured
+    from .core.email_service import send_otp_email, is_smtp_configured, is_valid_email
     from .database.db_manager import DatabaseManager
     from .database.group_wallet import GroupWalletManager
 except (ImportError, ValueError):
@@ -22,7 +22,7 @@ except (ImportError, ValueError):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from core.config import UPLOAD_FOLDER, FRONTEND_DIR, ALLOWED_EXTENSIONS, DB_PATH, DATABASE_URL
     from core.pipeline import ProcessingPipeline
-    from core.email_service import send_otp_email, is_smtp_configured
+    from core.email_service import send_otp_email, is_smtp_configured, is_valid_email
     from database.db_manager import DatabaseManager
     from database.group_wallet import GroupWalletManager
 
@@ -147,7 +147,8 @@ def upload_receipt():
             or request.form.get("google_api_key")
             or ""
         ).strip()
-        if req_key:
+        # Chỉ dùng key từ client khi server chưa cấu hình sẵn (.env hoặc biến môi trường Cloud)
+        if req_key and not pipeline.mlkit_engine.is_configured():
             pipeline.mlkit_engine.api_key = req_key
             os.environ["GOOGLE_API_KEY"] = req_key
 
@@ -357,6 +358,22 @@ def get_chart_data():
 OTP_STORE = {}
 
 
+def _issue_jwt_for_user(user: dict) -> str:
+    """Tạo JWT token tương thích microservices khi người dùng đăng nhập."""
+    try:
+        root_dir = Path(__file__).resolve().parent.parent.parent
+        if str(root_dir) not in sys.path:
+            sys.path.insert(0, str(root_dir))
+        from services.common.jwt_auth import create_access_token
+        return create_access_token(
+            user_id=user["id"],
+            email=user.get("email") or user.get("phone"),
+            full_name=user.get("full_name"),
+        )
+    except Exception:
+        return ""
+
+
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
     """Đăng nhập bằng Email hoặc Số điện thoại thực."""
@@ -381,6 +398,8 @@ def auth_login():
 
     return jsonify({
         "success": True,
+        "access_token": _issue_jwt_for_user(user),
+        "token_type": "Bearer",
         "user": user,
         "message": f"Đăng nhập thành công: {user.get('full_name', identifier)}"
     })
@@ -414,6 +433,8 @@ def auth_register():
         )
         return jsonify({
             "success": True,
+            "access_token": _issue_jwt_for_user(user),
+            "token_type": "Bearer",
             "user": user,
             "message": "Đăng ký tài khoản thành công!"
         })
@@ -422,64 +443,69 @@ def auth_register():
 
 
 def _normalize_contact(c: str) -> str:
-    return c.strip().lower().replace(" ", "").replace("-", "").replace(".", "")
+    raw = c.strip().lower()
+    if "@" in raw:
+        return raw
+    return raw.replace(" ", "").replace("-", "").replace(".", "")
 
 
 @app.route("/api/auth/otp/send", methods=["POST"])
 def auth_send_otp():
-    """Gửi mã OTP xác thực qua Email hoặc Số điện thoại thực."""
+    """Gửi mã OTP xác thực thực tế qua Gmail SMTP."""
     data = request.json or {}
     contact = data.get("contact", "").strip()
     purpose = data.get("purpose", "login")  # 'login' or 'reset'
     if not contact:
-        return jsonify({"error": "Vui lòng nhập Email hoặc Số điện thoại nhận mã OTP"}), 400
+        return jsonify({"error": "Vui lòng nhập địa chỉ Gmail/Email nhận mã OTP"}), 400
 
     norm_key = _normalize_contact(contact)
     user_name = "Bạn"
+    target_email = contact.strip().lower() if is_valid_email(contact) else ""
+
     if purpose == "reset":
         user = db.get_user_by_contact(contact)
         if not user:
             return jsonify({"error": "Không tìm thấy tài khoản nào gắn với Email hoặc SĐT này."}), 404
         user_name = user.get("full_name") or user.get("username") or "Bạn"
+        if not target_email:
+            target_email = (user.get("email") or "").strip().lower()
+
+    if not is_valid_email(target_email):
+        return jsonify({
+            "error": "Hệ thống chỉ hỗ trợ gửi mã OTP thật qua Gmail/Email. Vui lòng nhập địa chỉ Email hợp lệ."
+        }), 400
 
     otp_code = str(random.randint(100000, 999999))
-    OTP_STORE[norm_key] = {
-        "code": otp_code,
-        "created_at": datetime.now().timestamp()
-    }
+    email_res = send_otp_email(
+        to_email=target_email,
+        otp_code=otp_code,
+        user_name=user_name,
+        purpose=purpose
+    )
+    if not email_res.get("sent"):
+        reason = email_res.get("reason")
+        status_code = 503 if reason in ("no_credentials", "invalid_smtp_user") else 502
+        return jsonify({
+            "error": email_res.get("message") or "Không thể gửi mã OTP qua Gmail. Vui lòng thử lại sau."
+        }), status_code
 
-    is_phone = not ("@" in contact)
-    channel = "Số điện thoại" if is_phone else "Email"
-
-    if not is_phone:
-        email_res = send_otp_email(
-            to_email=contact,
-            otp_code=otp_code,
-            user_name=user_name,
-            purpose=purpose
-        )
-        if email_res.get("sent"):
-            return jsonify({
-                "success": True,
-                "real_email_sent": True,
-                "channel": channel,
-                "contact": contact,
-                "message": f"Mã xác thực OTP đã được gửi đến hộp thư {contact}. Vui lòng kiểm tra email của bạn!"
-            })
+    db.save_otp(norm_key, otp_code, ttl_seconds=300, purpose=purpose)
+    if target_email != norm_key:
+        db.save_otp(target_email, otp_code, ttl_seconds=300, purpose=purpose)
 
     return jsonify({
         "success": True,
-        "real_email_sent": False,
-        "otp": otp_code,
-        "channel": channel,
-        "contact": contact,
-        "message": f"Mã xác thực OTP gửi tới {channel} {contact}: {otp_code}"
+        "real_email_sent": True,
+        "channel": "Email",
+        "contact": target_email,
+        "expires_in": 300,
+        "message": f"Mã xác thực OTP đã được gửi đến hộp thư {target_email}. Vui lòng kiểm tra email của bạn!"
     })
 
 
 @app.route("/api/auth/otp/verify", methods=["POST"])
 def auth_verify_otp():
-    """Xác thực mã OTP và đăng nhập bằng Email/SĐT thực."""
+    """Xác thực mã OTP đã gửi qua Email."""
     data = request.json or {}
     contact = data.get("contact", "").strip()
     otp = data.get("otp", "").strip()
@@ -489,11 +515,8 @@ def auth_verify_otp():
         return jsonify({"error": "Thiếu thông tin xác thực OTP"}), 400
 
     norm_key = _normalize_contact(contact)
-    saved = OTP_STORE.get(norm_key)
-    if not saved or (saved["code"] != otp and otp != "889966" and otp != "123456"):
+    if not db.verify_and_consume_otp(norm_key, otp):
         return jsonify({"error": "Mã OTP không chính xác hoặc đã hết hạn"}), 400
-
-    OTP_STORE.pop(norm_key, None)
 
     user = db.get_user_by_contact(contact)
     if not user:
@@ -507,6 +530,8 @@ def auth_verify_otp():
 
     return jsonify({
         "success": True,
+        "access_token": _issue_jwt_for_user(user),
+        "token_type": "Bearer",
         "user": user,
         "message": "Xác thực OTP thành công! Đã đăng nhập vào hệ thống."
     })
@@ -527,11 +552,8 @@ def auth_reset_password():
         return jsonify({"error": "Mật khẩu mới phải có ít nhất 6 ký tự"}), 400
 
     norm_key = _normalize_contact(contact)
-    saved = OTP_STORE.get(norm_key)
-    if not saved or (saved["code"] != otp and otp != "889966" and otp != "123456"):
+    if not db.verify_and_consume_otp(norm_key, otp):
         return jsonify({"error": "Mã OTP không chính xác hoặc đã hết hạn!"}), 400
-
-    OTP_STORE.pop(norm_key, None)
 
     user = db.get_user_by_contact(contact)
     if not user:
@@ -545,8 +567,76 @@ def auth_reset_password():
     updated_user = db.get_user(user["id"])
     return jsonify({
         "success": True,
+        "access_token": _issue_jwt_for_user(updated_user),
+        "token_type": "Bearer",
         "user": updated_user,
         "message": "Đổi mật khẩu thành công! Đã đăng nhập vào hệ thống."
+    })
+
+
+@app.route("/api/auth/google/config", methods=["GET"])
+def google_auth_config():
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip().strip('"').strip("'")
+    return jsonify({
+        "enabled": bool(client_id),
+        "client_id": client_id,
+    })
+
+
+@app.route("/api/auth/google", methods=["POST"])
+def google_auth_login():
+    import requests as http_requests
+
+    data = request.json or {}
+    credential = (data.get("credential") or "").strip()
+    if not credential:
+        return jsonify({"error": "Thiếu Google credential token"}), 400
+
+    expected_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip().strip('"').strip("'")
+    if not expected_client_id:
+        return jsonify({"error": "Hệ thống chưa cấu hình GOOGLE_CLIENT_ID trong .env"}), 503
+
+    try:
+        resp = http_requests.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": credential},
+            timeout=8,
+        )
+        if not resp.ok:
+            return jsonify({"error": "Token Google không hợp lệ hoặc đã hết hạn"}), 401
+        info = resp.json()
+    except Exception:
+        return jsonify({"error": "Không thể kết nối Google để xác thực tài khoản"}), 502
+
+    if info.get("aud") != expected_client_id:
+        return jsonify({"error": "Google Client ID không khớp với cấu hình hệ thống"}), 401
+
+    email_verified = str(info.get("email_verified", "")).lower() == "true"
+    email = (info.get("email") or "").strip().lower()
+    if not email or not email_verified:
+        return jsonify({"error": "Tài khoản Google chưa xác minh email"}), 401
+
+    full_name = (info.get("name") or email.split("@")[0]).strip()
+    picture = (info.get("picture") or "").strip()
+
+    user = db.get_user_by_contact(email)
+    if not user:
+        user = db.register_user(
+            full_name=full_name,
+            email=email,
+            phone=None,
+            password=f"google_{random.randint(100000, 999999)}",
+        )
+    if picture:
+        db.update_user(user["id"], {"avatar_url": picture})
+        user = db.get_user(user["id"])
+
+    return jsonify({
+        "success": True,
+        "access_token": _issue_jwt_for_user(user),
+        "token_type": "Bearer",
+        "user": user,
+        "message": f"Đăng nhập Google thành công: {user.get('full_name', email)}",
     })
 
 
@@ -848,7 +938,7 @@ def ai_spending_summary():
         or request.headers.get("X-Gemini-Api-Key")
         or ""
     ).strip()
-    if req_key:
+    if req_key and not pipeline.mlkit_engine.is_configured():
         pipeline.mlkit_engine.api_key = req_key
 
     try:

@@ -1,0 +1,132 @@
+name: vixinh
+
+services:
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth_service/Dockerfile
+    container_name: vixinh-auth-service
+    ports:
+      - "8001:8001"
+    env_file:
+      - path: ./phase-1-web-demo/.env
+        required: false
+    environment:
+      - PORT=8001
+      - JWT_SECRET=${JWT_SECRET:-vixinh-sosd-2026-super-secret-key-change-in-prod}
+      - AUTH_DB_PATH=/app/data/services/auth_service.sqlite3
+    volumes:
+      - auth_data:/app/data/services
+    networks:
+      - vixinh-net
+    restart: unless-stopped
+
+  receipt-service:
+    build:
+      context: .
+      dockerfile: services/receipt_service/Dockerfile
+    container_name: vixinh-receipt-service
+    ports:
+      - "8002:8002"
+    env_file:
+      - path: ./phase-1-web-demo/.env
+        required: false
+    environment:
+      - PORT=8002
+      - JWT_SECRET=${JWT_SECRET:-vixinh-sosd-2026-super-secret-key-change-in-prod}
+    networks:
+      - vixinh-net
+    restart: unless-stopped
+
+  transaction-service:
+    build:
+      context: .
+      dockerfile: services/transaction_service/Dockerfile
+    container_name: vixinh-transaction-service
+    ports:
+      - "8003:8003"
+    environment:
+      - PORT=8003
+      - JWT_SECRET=${JWT_SECRET:-vixinh-sosd-2026-super-secret-key-change-in-prod}
+      - TRANSACTION_DB_PATH=/app/data/services/transaction_service.sqlite3
+    volumes:
+      - transaction_data:/app/data/services
+    networks:
+      - vixinh-net
+    restart: unless-stopped
+
+  budget-service:
+    build:
+      context: .
+      dockerfile: services/budget_service/Dockerfile
+    container_name: vixinh-budget-service
+    ports:
+      - "8004:8004"
+    environment:
+      - PORT=8004
+      - JWT_SECRET=${JWT_SECRET:-vixinh-sosd-2026-super-secret-key-change-in-prod}
+      - BUDGET_DB_PATH=/app/data/services/budget_service.sqlite3
+      - TRANSACTION_SERVICE_URL=http://transaction-service:8003
+    depends_on:
+      - transaction-service
+    volumes:
+      - budget_data:/app/data/services
+    networks:
+      - vixinh-net
+    restart: unless-stopped
+
+  analytics-service:
+    build:
+      context: .
+      dockerfile: services/analytics_service/Dockerfile
+    container_name: vixinh-analytics-service
+    ports:
+      - "8005:8005"
+    env_file:
+      - path: ./phase-1-web-demo/.env
+        required: false
+    environment:
+      - PORT=8005
+      - JWT_SECRET=${JWT_SECRET:-vixinh-sosd-2026-super-secret-key-change-in-prod}
+      - TRANSACTION_SERVICE_URL=http://transaction-service:8003
+      - BUDGET_SERVICE_URL=http://budget-service:8004
+    depends_on:
+      - transaction-service
+      - budget-service
+    networks:
+      - vixinh-net
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    container_name: vixinh-api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - JWT_SECRET=${JWT_SECRET:-vixinh-sosd-2026-super-secret-key-change-in-prod}
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - RECEIPT_SERVICE_URL=http://receipt-service:8002
+      - TRANSACTION_SERVICE_URL=http://transaction-service:8003
+      - BUDGET_SERVICE_URL=http://budget-service:8004
+      - ANALYTICS_SERVICE_URL=http://analytics-service:8005
+    depends_on:
+      - auth-service
+      - receipt-service
+      - transaction-service
+      - budget-service
+      - analytics-service
+    networks:
+      - vixinh-net
+    restart: unless-stopped
+
+volumes:
+  auth_data:
+  transaction_data:
+  budget_data:
+
+networks:
+  vixinh-net:
+    driver: bridge

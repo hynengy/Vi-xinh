@@ -1,10 +1,11 @@
+import logging
 import os
 import re
-import logging
 import sqlite3
-from datetime import datetime, date
-from typing import List, Dict, Any, Optional
+import time
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -320,6 +321,18 @@ class DatabaseManager:
             )
             """)
 
+            # 10. Bảng otp_codes (Lưu mã OTP dùng chung giữa nhiều worker)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS otp_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                contact_key TEXT NOT NULL,
+                otp_code TEXT NOT NULL,
+                purpose TEXT DEFAULT 'login',
+                expires_at REAL NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+
             # Khởi tạo danh mục mặc định
             cursor.execute("SELECT COUNT(*) FROM categories")
             if cursor.fetchone()[0] == 0:
@@ -536,6 +549,44 @@ class DatabaseManager:
         if stored_pw and stored_pw == password:
             return user
         return None
+
+    # ================================================================
+    #  OTP STORAGE (SHARED ACROSS WORKERS)
+    # ================================================================
+    def save_otp(self, contact_key: str, otp_code: str, ttl_seconds: int = 300, purpose: str = "login") -> None:
+        """Lưu mã OTP vào CSDL để các worker dùng chung và tự hết hạn theo TTL."""
+        now = time.time()
+        expires_at = now + ttl_seconds
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM otp_codes WHERE contact_key = ? OR expires_at < ?", (contact_key, now))
+            cursor.execute(
+                "INSERT INTO otp_codes (contact_key, otp_code, purpose, expires_at) VALUES (?, ?, ?, ?)",
+                (contact_key, otp_code, purpose, expires_at),
+            )
+            conn.commit()
+
+    def verify_and_consume_otp(self, contact_key: str, otp_code: str) -> bool:
+        """Kiểm tra mã OTP hợp lệ từ CSDL và xóa sau khi xác thực thành công."""
+        now = time.time()
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, otp_code, expires_at FROM otp_codes WHERE contact_key = ? ORDER BY id DESC LIMIT 1",
+                (contact_key,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return False
+            if now > float(row["expires_at"]):
+                cursor.execute("DELETE FROM otp_codes WHERE contact_key = ?", (contact_key,))
+                conn.commit()
+                return False
+            if str(row["otp_code"]) != str(otp_code):
+                return False
+            cursor.execute("DELETE FROM otp_codes WHERE contact_key = ?", (contact_key,))
+            conn.commit()
+            return True
 
     # ================================================================
     #  TRANSACTION CRUD

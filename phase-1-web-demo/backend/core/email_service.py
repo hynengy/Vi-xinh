@@ -2,20 +2,33 @@
 Module gửi Email OTP thực tế cho hệ thống Ví Xinh qua SMTP (Gmail / Custom SMTP).
 Phụ trách: Thành viên 5 (Nguyễn Việt Anh)
 """
-import os
-import smtplib
+import html
 import logging
-from email.mime.text import MIMEText
+import os
+import re
+import smtplib
 from email.mime.multipart import MIMEMultipart
-from typing import Dict, Any
+from email.mime.text import MIMEText
+from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
+
+EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _clean_env_val(val: str) -> str:
+    return val.strip().strip('"').strip("'")
+
+
+def is_valid_email(email: str) -> bool:
+    """Kiểm tra định dạng địa chỉ email hợp lệ."""
+    return bool(email and EMAIL_REGEX.match(email.strip()))
 
 
 def is_smtp_configured() -> bool:
     """Kiểm tra xem hệ thống đã được cấu hình tài khoản gửi email SMTP chưa."""
-    user = os.environ.get("SMTP_USER") or os.environ.get("SMTP_EMAIL") or os.environ.get("GMAIL_USER")
-    pwd = os.environ.get("SMTP_PASSWORD") or os.environ.get("GMAIL_APP_PASSWORD")
+    user = _clean_env_val(os.environ.get("SMTP_USER") or os.environ.get("SMTP_EMAIL") or os.environ.get("GMAIL_USER") or "")
+    pwd = _clean_env_val(os.environ.get("SMTP_PASSWORD") or os.environ.get("GMAIL_APP_PASSWORD") or "")
     return bool(user and pwd)
 
 
@@ -34,21 +47,41 @@ def send_otp_email(
     - user_name: Họ tên người nhận
     - purpose: Mục đích ('reset' khôi phục mật khẩu hoặc 'login' đăng nhập)
     """
-    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
-    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
-    smtp_user = os.environ.get("SMTP_USER") or os.environ.get("SMTP_EMAIL") or os.environ.get("GMAIL_USER")
-    smtp_pwd = os.environ.get("SMTP_PASSWORD") or os.environ.get("GMAIL_APP_PASSWORD")
-    from_name = os.environ.get("SMTP_FROM_NAME", "Ví Xinh - Quản Lý Tài Chính")
+    if not is_valid_email(to_email):
+        return {
+            "sent": False,
+            "provider": "smtp",
+            "message": "Địa chỉ email người nhận không hợp lệ.",
+            "reason": "invalid_recipient",
+        }
+
+    smtp_host = _clean_env_val(os.environ.get("SMTP_HOST", "smtp.gmail.com")) or "smtp.gmail.com"
+    smtp_port = int(_clean_env_val(os.environ.get("SMTP_PORT", "587")) or "587")
+    smtp_user = _clean_env_val(os.environ.get("SMTP_USER") or os.environ.get("SMTP_EMAIL") or os.environ.get("GMAIL_USER") or "")
+    smtp_pwd = _clean_env_val(os.environ.get("SMTP_PASSWORD") or os.environ.get("GMAIL_APP_PASSWORD") or "")
+    if smtp_host.lower() == "smtp.gmail.com":
+        smtp_pwd = smtp_pwd.replace(" ", "")
+    from_name = _clean_env_val(os.environ.get("SMTP_FROM_NAME", "Ví Xinh - Quản Lý Tài Chính")) or "Ví Xinh - Quản Lý Tài Chính"
 
     if not smtp_user or not smtp_pwd:
-        logger.info(f"[EmailService] Chưa cấu hình SMTP. Mã OTP giả lập cho {to_email}: {otp_code}")
+        logger.warning("[EmailService] Chưa cấu hình tài khoản SMTP gửi email OTP.")
         return {
             "sent": False,
             "provider": "mock",
-            "message": "Chưa cấu hình tài khoản SMTP gửi mail. Đang chạy chế độ demo nội bộ.",
+            "message": "Chưa cấu hình tài khoản SMTP gửi mail. Vui lòng thiết lập SMTP_USER và SMTP_PASSWORD.",
             "reason": "no_credentials"
         }
 
+    if smtp_host.lower() == "smtp.gmail.com" and not is_valid_email(smtp_user):
+        logger.error(f"[EmailService] SMTP_USER '{smtp_user}' không phải địa chỉ Gmail hợp lệ.")
+        return {
+            "sent": False,
+            "provider": "smtp",
+            "message": "Cấu hình SMTP_USER chưa phải địa chỉ Gmail hợp lệ (VD: ten@gmail.com).",
+            "reason": "invalid_smtp_user",
+        }
+
+    safe_user_name = html.escape(user_name or "Bạn")
     title_text = "Khôi phục mật khẩu" if purpose == "reset" else "Xác thực đăng nhập"
 
     html_content = f"""
@@ -79,7 +112,7 @@ def send_otp_email(
                 <p>Quản Lý Tài Chính Thông Minh & Chi Tiêu Nhóm</p>
             </div>
             <div class="body-wrap">
-                <div class="greeting">Xin chào {user_name},</div>
+                <div class="greeting">Xin chào {safe_user_name},</div>
                 <p>Chúng tôi nhận được yêu cầu <strong>{title_text}</strong> cho tài khoản Ví Xinh gắn với email này.</p>
                 <p>Dưới đây là mã xác thực OTP của bạn:</p>
                 
@@ -135,11 +168,21 @@ def send_otp_email(
             "provider": "smtp",
             "message": f"Mã OTP đã được gửi đến hộp thư {to_email}."
         }
+    except smtplib.SMTPAuthenticationError as e:
+        logger.error(f"[EmailService] Lỗi xác thực Gmail SMTP: {str(e)}")
+        return {
+            "sent": False,
+            "provider": "smtp",
+            "message": "Xác thực Gmail SMTP thất bại. Vui lòng kiểm tra lại SMTP_USER và App Password 16 ký tự.",
+            "reason": "smtp_auth_failed",
+            "error": str(e),
+        }
     except Exception as e:
         logger.error(f"[EmailService] Lỗi gửi email qua SMTP: {str(e)}")
         return {
             "sent": False,
             "provider": "smtp",
             "message": f"Không thể gửi email: {str(e)}",
+            "reason": "smtp_error",
             "error": str(e)
         }

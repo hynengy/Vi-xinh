@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../core/constants/app_colors.dart';
 
 class WebShellScreen extends StatefulWidget {
@@ -13,6 +16,7 @@ class WebShellScreen extends StatefulWidget {
 
 class _WebShellScreenState extends State<WebShellScreen> {
   late final WebViewController _controller;
+  final ImagePicker _imagePicker = ImagePicker();
   String _currentUrl = 'https://vi-xinh.vercel.app';
   bool _isLoading = true;
   bool _hasError = false;
@@ -82,6 +86,58 @@ class _WebShellScreenState extends State<WebShellScreen> {
         ),
       )
       ..loadRequest(Uri.parse(_currentUrl));
+
+    final platformController = _controller.platform;
+    if (platformController is AndroidWebViewController) {
+      platformController.setOnPlatformPermissionRequest((request) async {
+        await request.grant();
+      });
+      platformController.setOnShowFileSelector(_handleAndroidFileSelector);
+    }
+  }
+
+  Future<List<String>> _handleAndroidFileSelector(FileSelectorParams params) async {
+    try {
+      ImageSource? source;
+      if (params.isCaptureEnabled) {
+        source = ImageSource.camera;
+      } else if (mounted) {
+        source = await showModalBottomSheet<ImageSource>(
+          context: context,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          builder: (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_library, color: AppColors.primary),
+                  title: const Text('Chọn ảnh từ Thư viện'),
+                  onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+                  title: const Text('Chụp ảnh mới bằng Camera'),
+                  onTap: () => Navigator.pop(ctx, ImageSource.camera),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (source == null) return [];
+      final picked = await _imagePicker.pickImage(source: source, imageQuality: 85);
+      if (picked == null) return [];
+      return [Uri.file(File(picked.path).absolute.path).toString()];
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể mở Camera/Thư viện ảnh: $e')),
+        );
+      }
+      return [];
+    }
   }
 
   void _showChangeServerDialog() {

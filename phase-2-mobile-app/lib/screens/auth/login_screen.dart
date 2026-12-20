@@ -113,6 +113,34 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: const Icon(Icons.account_balance_wallet_outlined, size: 30, color: AppColors.primary),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  if (!_isRegister)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                setState(() => _busy = true);
+                                try {
+                                  await context.read<AuthProvider>().loginWithGoogle();
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                        icon: const Icon(Icons.g_mobiledata, color: Color(0xFFEA4335), size: 24),
+                        label: const Text(
+                          'Đăng nhập bằng Google',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.textPrimary),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Center(
                     child: Text(
@@ -163,6 +191,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
+                  if (!_isRegister)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _showForgotPasswordDialog,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Quên mật khẩu?',
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
@@ -180,6 +224,34 @@ class _LoginScreenState extends State<LoginScreen> {
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  if (!_isRegister)
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                setState(() => _busy = true);
+                                try {
+                                  await context.read<AuthProvider>().loginWithGoogle();
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                        icon: const Icon(Icons.g_mobiledata, color: Color(0xFFEA4335), size: 24),
+                        label: const Text(
+                          'Đăng nhập bằng Google',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.textPrimary),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Center(
                     child: TextButton(
@@ -194,6 +266,130 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final emailCtrl = TextEditingController();
+    final otpCtrl = TextEditingController();
+    final pwCtrl = TextEditingController();
+    bool sending = false;
+    bool resetting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Khôi phục mật khẩu (OTP Gmail)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Gmail đã đăng ký', prefixIcon: Icon(Icons.email_outlined)),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: otpCtrl,
+                        keyboardType: TextInputType.number,
+                        maxLength: 6,
+                        decoration: const InputDecoration(labelText: 'Mã OTP (6 số)', counterText: ''),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: sending
+                          ? null
+                          : () async {
+                              final em = emailCtrl.text.trim();
+                              if (em.isEmpty || !em.contains('@')) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Vui lòng nhập Gmail hợp lệ')),
+                                );
+                                return;
+                              }
+                              setDlgState(() => sending = true);
+                              try {
+                                final res = await context.read<AuthProvider>().sendOtpToGmail(em);
+                                if (!mounted) return;
+                                final ok = res['statusCode'] == 200 && res['real_email_sent'] == true;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(ok ? 'Đã gửi OTP tới $em!' : (res['error']?.toString() ?? 'Không thể gửi OTP'))),
+                                );
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Lỗi kết nối máy chủ: $e')),
+                                  );
+                                }
+                              } finally {
+                                setDlgState(() => sending = false);
+                              }
+                            },
+                      child: Text(sending ? '...' : 'Gửi mã'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: pwCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Mật khẩu mới (≥ 6 ký tự)', prefixIcon: Icon(Icons.lock_outline)),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+            ElevatedButton(
+              onPressed: resetting
+                  ? null
+                  : () async {
+                      final em = emailCtrl.text.trim();
+                      final otp = otpCtrl.text.trim();
+                      final pw = pwCtrl.text;
+                      if (em.isEmpty || otp.isEmpty || pw.length < 6) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Vui lòng nhập đủ Gmail, OTP và mật khẩu ≥ 6 ký tự')),
+                        );
+                        return;
+                      }
+                      setDlgState(() => resetting = true);
+                      try {
+                        final res = await context.read<AuthProvider>().resetPasswordWithOtp(
+                              email: em,
+                              otp: otp,
+                              newPassword: pw,
+                            );
+                        if (!mounted) return;
+                        if (res['statusCode'] == 200 && res['success'] == true) {
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Đổi mật khẩu thành công! Hãy đăng nhập lại.')),
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(res['error']?.toString() ?? 'OTP không đúng hoặc đã hết hạn')),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi kết nối: $e')));
+                        }
+                      } finally {
+                        setDlgState(() => resetting = false);
+                      }
+                    },
+              child: Text(resetting ? 'Đang xử lý...' : 'Đặt lại MK'),
+            ),
+          ],
         ),
       ),
     );

@@ -1,6 +1,5 @@
 """
 Bộ Phân Tích & Bóc Tách Thông Tin Hóa Đơn, Món Ăn & Tiền Trọ Toàn Diện Bằng Regex
-Phụ trách: Thành viên 4 - Lê Ngọc Duy
 Nhiệm vụ: Trích xuất chính xác Tên nhà hàng/cửa hàng, Hotline, Địa chỉ, Ngày tháng, Tổng tiền, Món ăn & Đơn giá
 """
 import re
@@ -154,12 +153,12 @@ class ReceiptParser:
                 time_res += f":{int(ss):02d}"
             return time_res
 
-        # 3. Quét các dòng thông tin (bỏ qua dòng tổng kết tiền và tiêu đề)
+        # 3. Quét các dòng thông tin (chỉ nhận dấu ':' để tránh nhầm số thập phân/giá tiền dạng 12.30)
         for line in raw_text.splitlines():
             line_lower = line.lower()
             if any(k in line_lower for k in ["tổng", "tong", "tiền", "thanh toán", "thanh toan", "địa chỉ", "đc"]):
                 continue
-            m = re.search(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)(?:[:.]([0-5]\d))?\b", line)
+            m = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b", line)
             if m:
                 hh, mm = m.group(1), m.group(2)
                 return f"{int(hh):02d}:{int(mm):02d}"
@@ -332,11 +331,16 @@ class ReceiptParser:
     @staticmethod
     def extract_date(raw_text: str) -> str:
         """Trích xuất ngày giao dịch."""
-        # 1. Thử "Tháng MM/YYYY" (ví dụ: Tháng 10/2026)
+        # 1. Thử "Tháng MM/YYYY" (ví dụ: Tháng 10/2026) hoặc "/MM/YYYY" (khi OCR mất số ngày đầu dòng)
         month_match = re.search(r"th[áa]ng\s*(\d{1,2})[/-](\d{4})", raw_text, re.IGNORECASE)
         if month_match:
             m, y = month_match.groups()
             return f"{int(y):04d}-{int(m):02d}-01"
+        slash_month_match = re.search(r"(?:^|[\s|])/(\d{1,2})/(\d{4})\b", raw_text)
+        if slash_month_match:
+            m, y = slash_month_match.groups()
+            if 1 <= int(m) <= 12:
+                return f"{int(y):04d}-{int(m):02d}-01"
 
         # 2. Thử ngày tháng năm bằng chữ tiếng Việt
         vn_match = re.search(r"ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*(?:n[ăa]m\s*)?(\d{2,4})?", raw_text, re.IGNORECASE)
@@ -481,6 +485,14 @@ class ReceiptParser:
                 if pct_val:
                     return 0.0, f"Ưu đãi: Giảm {pct_val}%"
 
+            # Hỗ trợ dòng tổng kết kiểu siêu thị (VD: "TỔNG TIỀN HÀNG -47,000 923,800")
+            if any(k in line_lower for k in ["tổng tiền hàng", "tong tien hang", "tổng cộng", "tong cong"]):
+                neg_m = re.search(r"-\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})", line)
+                if neg_m:
+                    v = cls.parse_amount_str(neg_m.group(1))
+                    if v and v >= 1000:
+                        return v, f"Ưu đãi: -{int(v):,} ₫"
+
         return 0.0, None
 
     @classmethod
@@ -522,7 +534,10 @@ class ReceiptParser:
             if cls.is_table_header(line):
                 continue
             line_lower = line.lower()
-            if any(k in line_lower for k in ["hotline", "điện thoại", "tel", "phone", "mst", "stk"]):
+            if any(k in line_lower for k in [
+                "hotline", "điện thoại", "tel", "phone", "mst", "stk",
+                "điểm tích lũy", "diem tich luy", "tích điểm", "tich diem", "sđt khách", "sdt khach",
+            ]):
                 continue
 
             # Bỏ qua dòng tiêu đề hóa đơn (Hóa đơn thanh toán, Phiếu tính tiền...)
@@ -582,7 +597,8 @@ class ReceiptParser:
 
             # Dòng Tạm tính / Tổng tiền hàng
             if subtotal is None and not is_paid_line and not is_change_line and any(re.search(kw, line_lower) for kw in SUBTOTAL_KEYWORDS):
-                numbers = AMOUNT_PATTERN.findall(line)
+                line_no_neg = re.sub(r"-\s*\d{1,3}(?:[.,]\d{3})+|\-\s*\d{4,}", "", line)
+                numbers = AMOUNT_PATTERN.findall(line_no_neg)
                 if not numbers and i + 1 < len(lines):
                     numbers = AMOUNT_PATTERN.findall(lines[i+1])
                 for n in numbers:
@@ -1278,8 +1294,23 @@ class ReceiptParser:
 
         notes = " · ".join(notes_parts) if notes_parts else ""
 
+        raw_lower = raw_text.lower()
+        income_keywords = [
+            "phiếu lương", "phieu luong", "bảng lương", "bang luong",
+            "tiền lương", "tien luong", "lương tháng", "luong thang",
+            "salary", "payroll", "tiền thưởng", "tien thuong",
+            "nhận tiền", "nhan tien", "tiền vào", "tien vao",
+            "chuyển khoản đến", "chuyen khoan den", "ghi có", "ghi co",
+            "cộng tiền", "cong tien", "hoàn tiền", "hoan tien",
+        ]
+        is_income = any(kw in raw_lower for kw in income_keywords)
+        tx_type = "income" if is_income else "expense"
+        suggested_category = "salary" if is_income else None
+
         return {
             "merchant_name": merchant,
+            "type": tx_type,
+            "suggested_category": suggested_category,
             "hotline": hotline,
             "phone": hotline,
             "address": address,
