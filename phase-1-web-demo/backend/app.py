@@ -583,18 +583,16 @@ def google_auth_config():
     })
 
 
-@app.route("/api/auth/google", methods=["POST"])
-def google_auth_login():
+def _verify_google_credential(credential: str):
+    """Xác thực Google ID token qua tokeninfo và trả về (payload_dict, status_code)."""
     import requests as http_requests
 
-    data = request.json or {}
-    credential = (data.get("credential") or "").strip()
     if not credential:
-        return jsonify({"error": "Thiếu Google credential token"}), 400
+        return {"error": "Thiếu Google credential token"}, 400
 
     expected_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip().strip('"').strip("'")
     if not expected_client_id:
-        return jsonify({"error": "Hệ thống chưa cấu hình GOOGLE_CLIENT_ID trong .env"}), 503
+        return {"error": "Hệ thống chưa cấu hình GOOGLE_CLIENT_ID trong .env"}, 503
 
     try:
         resp = http_requests.get(
@@ -603,18 +601,18 @@ def google_auth_login():
             timeout=8,
         )
         if not resp.ok:
-            return jsonify({"error": "Token Google không hợp lệ hoặc đã hết hạn"}), 401
+            return {"error": "Token Google không hợp lệ hoặc đã hết hạn"}, 401
         info = resp.json()
     except Exception:
-        return jsonify({"error": "Không thể kết nối Google để xác thực tài khoản"}), 502
+        return {"error": "Không thể kết nối Google để xác thực tài khoản"}, 502
 
     if info.get("aud") != expected_client_id:
-        return jsonify({"error": "Google Client ID không khớp với cấu hình hệ thống"}), 401
+        return {"error": "Google Client ID không khớp với cấu hình hệ thống"}, 401
 
     email_verified = str(info.get("email_verified", "")).lower() == "true"
     email = (info.get("email") or "").strip().lower()
     if not email or not email_verified:
-        return jsonify({"error": "Tài khoản Google chưa xác minh email"}), 401
+        return {"error": "Tài khoản Google chưa xác minh email"}, 401
 
     full_name = (info.get("name") or email.split("@")[0]).strip()
     picture = (info.get("picture") or "").strip()
@@ -631,13 +629,56 @@ def google_auth_login():
         db.update_user(user["id"], {"avatar_url": picture})
         user = db.get_user(user["id"])
 
-    return jsonify({
+    return {
         "success": True,
         "access_token": _issue_jwt_for_user(user),
         "token_type": "Bearer",
         "user": user,
         "message": f"Đăng nhập Google thành công: {user.get('full_name', email)}",
-    })
+    }, 200
+
+
+@app.route("/api/auth/google", methods=["POST"])
+def google_auth_login():
+    data = request.json or {}
+    credential = (data.get("credential") or "").strip()
+    payload, status_code = _verify_google_credential(credential)
+    return jsonify(payload), status_code
+
+
+@app.route("/api/auth/google/callback", methods=["POST"])
+def google_auth_redirect_callback():
+    """Nhận POST form credential từ Google Sign-In ux_mode='redirect' (hỗ trợ WebView Android)."""
+    import json as py_json
+
+    credential = (request.form.get("credential") or "").strip()
+    payload, status_code = _verify_google_credential(credential)
+    if status_code != 200:
+        err_msg = payload.get("error", "Đăng nhập Google thất bại")
+        return (
+            f"<!DOCTYPE html><html lang='vi'><meta charset='utf-8'><body>"
+            f"<script>alert({py_json.dumps(err_msg)});window.location.replace('/');</script>"
+            f"</body></html>",
+            status_code,
+            {"Content-Type": "text/html; charset=utf-8"},
+        )
+
+    user_obj = dict(payload["user"])
+    user_obj["name"] = user_obj.get("full_name") or user_obj.get("name") or "Người dùng"
+    user_obj["avatar"] = user_obj.get("avatar_url") or "assets/logo.jpg"
+    token_json = py_json.dumps(payload["access_token"])
+    user_json = py_json.dumps(user_obj)
+    return (
+        "<!DOCTYPE html><html lang='vi'><meta charset='utf-8'><body>"
+        "<script>"
+        f"localStorage.setItem('vx_jwt_token', {token_json});"
+        f"localStorage.setItem('vx_u', JSON.stringify({user_json}));"
+        f"localStorage.setItem('vx_last_user', JSON.stringify({user_json}));"
+        "window.location.replace('/');"
+        "</script></body></html>",
+        200,
+        {"Content-Type": "text/html; charset=utf-8"},
+    )
 
 
 # ==================================================================

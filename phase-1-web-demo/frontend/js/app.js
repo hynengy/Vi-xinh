@@ -291,10 +291,18 @@ async function initGoogleSignIn() {
 
         const renderGsi = () => {
             if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
-            window.google.accounts.id.initialize({
-                client_id: googleAuthClientId,
-                callback: handleGoogleCredentialResponse,
-            });
+            const isMobile = /Android|iPhone|iPad|Mobile|; wv\)/i.test(navigator.userAgent || '');
+            const initOpts = isMobile
+                ? {
+                    client_id: googleAuthClientId,
+                    ux_mode: 'redirect',
+                    login_uri: `${window.location.origin}/api/auth/google/callback`,
+                }
+                : {
+                    client_id: googleAuthClientId,
+                    callback: handleGoogleCredentialResponse,
+                };
+            window.google.accounts.id.initialize(initOpts);
             container.innerHTML = '';
             window.google.accounts.id.renderButton(container, {
                 theme: 'outline',
