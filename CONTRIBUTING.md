@@ -1,6 +1,6 @@
 # HƯỚNG DẪN ĐÓNG GÓP & QUY TẮC LÀM VIỆC NHÓM (GIT CONVENTION)
 
-Nhằm đảm bảo quá trình làm việc nhóm 05 thành viên trên GitHub không bị xung đột (conflict) mã nguồn và dễ dàng theo dõi lịch sử commit, toàn bộ thành viên tuân thủ các quy tắc sau:
+Nhằm đảm bảo quá trình phát triển trên GitHub không bị xung đột (conflict) mã nguồn và dễ dàng theo dõi lịch sử commit, toàn bộ đóng góp tuân thủ các quy tắc sau:
 
 ---
 
@@ -10,10 +10,10 @@ Nhằm đảm bảo quá trình làm việc nhóm 05 thành viên trên GitHub k
 - **`develop`**: Nhánh phát triển chung.
 - **Nhánh tính năng (`feature/`)**: Mỗi thành viên khi làm nhiệm vụ của mình sẽ tạo branch riêng từ `develop`:
   - `feature/llm-prompt-pipeline`
-  - `feature/diu-database-splitbill` (Lê Thị Dịu)
-  - `feature/quan-ui-dashboard` (Lê Tiến Quân)
-  - `feature/duy-regex-extractor` (Lê Ngọc Duy)
-  - `feature/vietanh-backend-integration` (Nguyễn Việt Anh)
+  - `feature/database-splitbill`
+  - `feature/ui-dashboard`
+  - `feature/regex-extractor`
+  - `feature/backend-integration`
 - **Nhánh sửa lỗi (`bugfix/`)**: `bugfix/fix-receipt-date-parsing`
 
 ---
@@ -52,4 +52,4 @@ Nhằm đảm bảo quá trình làm việc nhóm 05 thành viên trên GitHub k
    git commit -m "feat: mo ta cong viec vua lam"
    git push origin feature/ten-tinh-nang
    ```
-4. Tạo **Pull Request (PR)** trên GitHub vào nhánh `develop`, gắn tag người hỗ trợ kỹ thuật (Nguyễn Việt Anh) hoặc nhóm trưởng để review code trước khi gộp (merge).
+4. Tạo **Pull Request (PR)** trên GitHub vào nhánh `develop` để review code trước khi gộp (merge).

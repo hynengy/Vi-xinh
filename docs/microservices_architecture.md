@@ -27,16 +27,16 @@ flowchart TB
     S5 -->|"HTTP GET + JWT (Service Composition)"| S4
 ```
 
-## 2. Phân Công 5 Dịch Vụ Độc Lập (5 Thành Viên)
+## 2. Danh Sách 5 Dịch Vụ Độc Lập & API Gateway
 
-| STT | Dịch vụ | Port | CSDL riêng | Thành viên phụ trách | Swagger UI |
-| :-: | :--- | :---: | :--- | :--- | :--- |
-| 1 | **Auth & User Service** | `8001` | `auth_service.sqlite3` | Lê Ngọc Duy | `http://localhost:8001/docs` |
-| 2 | **Receipt AI Extraction Service** | `8002` | Stateless | Nguyễn Thúy Hiền | `http://localhost:8002/docs` |
-| 3 | **Transaction & Sync Service** | `8003` | `transaction_service.sqlite3` | Lê Tiến Quân | `http://localhost:8003/docs` |
-| 4 | **Budget, Savings & Recurring Service** | `8004` | `budget_service.sqlite3` | Lê Thị Dịu | `http://localhost:8004/docs` |
-| 5 | **Analytics & AI Advisor Service** | `8005` | Stateless (Orchestrator) | Nguyễn Việt Anh | `http://localhost:8005/docs` |
-| - | **API Gateway** | `8000` | - | Toàn nhóm | `http://localhost:8000/docs` |
+| STT | Dịch vụ | Port | CSDL riêng | Swagger UI |
+| :-: | :--- | :---: | :--- | :--- |
+| 1 | **Auth & User Service** | `8001` | `auth_service.sqlite3` | `http://localhost:8001/docs` |
+| 2 | **Receipt AI Extraction Service** | `8002` | Stateless | `http://localhost:8002/docs` |
+| 3 | **Transaction & Sync Service** | `8003` | `transaction_service.sqlite3` | `http://localhost:8003/docs` |
+| 4 | **Budget, Savings & Recurring Service** | `8004` | `budget_service.sqlite3` | `http://localhost:8004/docs` |
+| 5 | **Analytics & AI Advisor Service** | `8005` | Stateless (Orchestrator) | `http://localhost:8005/docs` |
+| - | **API Gateway** | `8000` | - | `http://localhost:8000/docs` |
 
 ## 3. Luồng Xác Thực JWT (Authentication & Authorization)
 

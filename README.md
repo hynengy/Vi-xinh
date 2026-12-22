@@ -1,7 +1,7 @@
 # 🌟 VÍ XINH — ỨNG DỤNG QUẢN LÝ TÀI CHÍNH CÁ NHÂN TÍCH HỢP BÓC TÁCH HÓA ĐƠN TỰ ĐỘNG BẰNG GEMINI API
 
-> **Đồ án Thực tập Chuyên môn** — Lớp **23CN1** — **Nhóm 05**  
-> **Định hướng Đề tài:** **Hướng 3 — Ứng dụng Mô hình Ngôn ngữ lớn qua API (Gemini API)**  
+> **Đồ án môn học:** **Phát triển phần mềm hướng dịch vụ**  
+> **Kiến trúc:** **5 Microservices độc lập + API Gateway + Gemini Multimodal AI**  
 > 
 > 🌐 **Live Web Demo:** [https://vi-xinh.vercel.app](https://vi-xinh.vercel.app)  
 > 🐳 **Microservices + Docker Compose:** `docker compose up -d --build` -> `http://localhost:8000` (Swagger: `/docs`, Health: `/health`)  
@@ -15,12 +15,10 @@
 
 ## 📑 MỤC LỤC
 1. [GIỚI THIỆU BÀI TOÁN & GIẢI PHÁP ĐỀ TÀI](#1-giới-thiệu-bài-toán--giải-pháp-đề-tài)
-2. [BẢNG PHÂN CÔNG NHIỆM VỤ & TỶ LỆ ĐÓNG GÓP](#2-bảng-phân-công-nhiệm-vụ--tỷ-lệ-đóng-góp)
-3. [KIẾN TRÚC KỸ THUẬT & QUY TRÌNH XỬ LÝ (PIPELINE)](#3-kiến-trúc-kỹ-thuật--quy-trình-xử-lý-pipeline)
-4. [CẤU TRÚC THƯ MỤC DỰ ÁN](#4-cấu-trúc-thư-mục-dự-án)
-5. [CÁC ĐIỂM SÁNG KỸ THUẬT CỐT LÕI (HƯỚNG 3)](#5-các-điểm-sáng-kỹ-thuật-cốt-lõi-hướng-3)
-6. [TÀI LIỆU HỖ TRỢ BẢO VỆ ĐỒ ÁN (FAQ DEFENSE)](#6-tài-liệu-hỗ-trợ-bảo-vệ-đồ-án-faq-defense)
-7. [PHỤ LỤC CÀI ĐẶT CHI TIẾT (WEB & ANDROID APK)](#7-phụ-lục-cài-đặt-chi-tiết-web--android-apk)
+2. [KIẾN TRÚC KỸ THUẬT & QUY TRÌNH XỬ LÝ (PIPELINE)](#2-kiến-trúc-kỹ-thuật--quy-trình-xử-lý-pipeline)
+3. [CẤU TRÚC THƯ MỤC DỰ ÁN](#3-cấu-trúc-thư-mục-dự-án)
+4. [CÁC ĐIỂM SÁNG KỸ THUẬT CỐT LÕI](#4-các-điểm-sáng-kỹ-thuật-cốt-lõi)
+5. [PHỤ LỤC CÀI ĐẶT CHI TIẾT (WEB, MICROSERVICES & ANDROID APK)](#5-phụ-lục-cài-đặt-chi-tiết-web-microservices--android-apk)
 
 ---
 
@@ -42,22 +40,7 @@ Việc nhập liệu thủ công thu chi hằng ngày từ hóa đơn giấy (si
 
 ---
 
-## 2. BẢNG PHÂN CÔNG NHIỆM VỤ & TỶ LỆ ĐÓNG GÓP
-
-Bảng phân chia trách nhiệm và tỷ lệ đóng góp của 05 thành viên trong nhóm (tổng cộng đúng **100%**):
-
-| STT | Thành Viên | Tỷ Lệ Đóng Góp | Vai Trò & Module Kỹ Thuật | Nhiệm Vụ Kỹ Thuật Chi Tiết | File Mã Nguồn Đại Diện |
-|:---:|:---|:---:|:---|:---|:---|
-| 1 | **Nguyễn Thúy Hiền** *(Nhóm trưởng)* | **22%** | **Quản Trị Dự Án & Prompt Engineering** | Lập kế hoạch, quản lý tiến độ; thiết kế System Prompt tài chính chuyên sâu; xây dựng tập luật Few-shot rules trích xuất hóa đơn tiếng Việt; đánh giá chất lượng phản hồi của Gemini qua các mẫu thực tế. | `phase-1-web-demo/backend/prompts/receipt_prompt.py` |
-| 2 | **Lê Thị Dịu** | **21%** | **Database Architect & Financial Analytics** | Thiết kế CSDL quan hệ (PostgreSQL / SQLite); phát triển thuật toán quản lý ngân sách cá nhân, phân loại danh mục, tính toán chi phí định kỳ và cơ chế đồng bộ giao dịch. | `phase-1-web-demo/backend/database/db_manager.py`<br>`phase-1-web-demo/backend/core/wallet_logic.py` |
-| 3 | **Lê Ngọc Duy** | **19%** | **UI/UX Frontend & Mobile Shell** | Thiết kế Dashboard tương tác PWA, Mobile Hardware Frame (440px bo góc), giao diện Review 4 cột kiểm tra hóa đơn, Trung tâm thông báo và tích hợp hiển thị chỉ số đo lường Latency (ms), Token Usage, Chi phí VNĐ. | `css/style.css`<br>`index.html`<br>`review.html`<br>`phase-2-mobile-app/` |
-| 4 | **Lê Tiến Quân** | **19%** | **Structured Output & Schema Validation** | Xây dựng JSON Schema kiểm soát đầu ra của LLM; phát triển bộ lọc Regex Validator dự phòng (`ReceiptParser`), kiểm tra toàn vẹn số học ($SL \times Đơn\ giá = Thành\ tiền$) và xử lý hóa đơn tiền trọ tổng kép. | `phase-1-web-demo/backend/extractor/regex_parser.py`<br>`phase-1-web-demo/backend/extractor/rules.py` |
-| 5 | **Nguyễn Việt Anh** | **19%** | **LLM Backend, Optimization & CI/CD** | Tích hợp Google Gemini Flash Lite API qua Google AI Studio; thuật toán nén ảnh thích ứng giảm token & độ trễ; module AI Financial Advisor; cấu hình triển khai Vercel Serverless và tự động hóa kiểm thử (pytest). | `phase-1-web-demo/backend/llm/gemini_extractor.py`<br>`phase-1-web-demo/backend/core/config.py`<br>`api/index.py`<br>`tests/` |
-| | **TỔNG CỘNG** | **100%** | | | |
-
----
-
-## 3. KIẾN TRÚC KỸ THUẬT & QUY TRÌNH XỬ LÝ (PIPELINE)
+## 2. KIẾN TRÚC KỸ THUẬT & QUY TRÌNH XỬ LÝ (PIPELINE)
 
 ```mermaid
 graph TD
@@ -92,7 +75,7 @@ graph TD
 
 ---
 
-## 4. CẤU TRÚC THƯ MỤC DỰ ÁN
+## 3. CẤU TRÚC THƯ MỤC DỰ ÁN
 
 ```
 Ví Xinh/
@@ -145,7 +128,7 @@ Ví Xinh/
 
 ---
 
-## 5. CÁC ĐIỂM SÁNG KỸ THUẬT CỐT LÕI (HƯỚNG 3)
+## 4. CÁC ĐIỂM SÁNG KỸ THUẬT CỐT LÕI
 
 ### 5.1. Bóc Tách Hóa Đơn Tiền Trọ Tổng Kép (Compound Room Rent Bill)
 * **Vấn đề:** Hóa đơn tiền trọ tại Việt Nam thường chia thành 2 phần: `TỔNG TIỀN DV` (điện, nước, dịch vụ) chuyển STK 1 và `TỔNG TIỀN PHÒNG` chuyển STK 2. Các ứng dụng OCR thông thường chỉ đọc được 1 trong 2 khoản.
@@ -171,7 +154,7 @@ Ví Xinh/
 ---
 
 
-## PHỤ LỤC CÀI ĐẶT CHI TIẾT (WEB & ANDROID APK)
+## 5. PHỤ LỤC CÀI ĐẶT CHI TIẾT (WEB, MICROSERVICES & ANDROID APK)
 
 ### 📱 Phụ lục A: Hướng dẫn Cài đặt & Sử dụng Ứng dụng Android (File APK)
 
@@ -296,4 +279,4 @@ tests\test_wallet_logic.py ......                                        [100%]
 ```
 
 ---
-*Đồ án Thực tập Chuyên môn hoàn thành bởi Nhóm 05 — Lớp 23CN1.*
+*Đồ án môn học Phát triển phần mềm hướng dịch vụ.*

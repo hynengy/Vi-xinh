@@ -1,6 +1,6 @@
 # GIAI ĐOẠN 2: ỨNG DỤNG DI ĐỘNG HOÀN CHỈNH "VÍ XINH" (FLUTTER & GOOGLE ML KIT)
 
-> Phụ trách: **Cả 5 thành viên chuyển đổi từ Web sang Mobile theo phân công đồ án.**
+> Đồ án môn học: **Phát triển phần mềm hướng dịch vụ** (Client di động Android)
 
 ---
 
@@ -42,9 +42,9 @@ phase-2-mobile-app/
     │   └── group_model.dart       # Cấu trúc ví nhóm, quỹ phòng & công nợ thành viên
     ├── services/
     │   ├── mlkit_ocr_service.dart # Trích xuất nhận diện hóa đơn On-Device
-    │   └── database_helper.dart   # [Thành viên 2 - Thị Dịu] SQLite sqflite local persistence
+    │   └── database_helper.dart   # SQLite sqflite local persistence
     ├── extractor/
-    │   └── dart_receipt_extractor.dart # [Thành viên 3 - Tiến Quân] Porting thuật toán Regex sang Dart
+    │   └── dart_receipt_extractor.dart # Porting thuật toán Regex sang Dart
     ├── providers/
     │   ├── wallet_provider.dart   # Quản lý số dư ví cá nhân, thu chi & giao dịch
     │   └── group_provider.dart    # Quản lý số dư quỹ chi tiêu nhóm & nộp quỹ
@@ -63,15 +63,15 @@ phase-2-mobile-app/
 
 ---
 
-## 3. Phân Công Trách Nhiệm Thành Viên Giai Đoạn 2
+## 3. Các Module Chính
 
-| Thành Viên | Phụ Trách Kỹ Thuật | Module Hoàn Thành |
-|:---|:---|:---|
-| **Thành viên 1** | Model Trích Xuất AI On-Device & Camera Scan | `services/mlkit_ocr_service.dart`, `screens/camera/receipt_scanner_screen.dart` |
-| **Lê Thị Dịu** | CSDL SQLite Local & Logic Quỹ Nhóm | `services/database_helper.dart`, `models/group_model.dart`, logic tính nợ phòng trọ |
-| **Lê Tiến Quân** | Thiết Kế Giao Diện UI/UX Flutter | `screens/home/dashboard_screen.dart`, `screens/review/review_receipt_screen.dart`, `core/constants/app_colors.dart` |
-| **Lê Ngọc Duy** | Regex Extractor Porting sang Dart | `extractor/dart_receipt_extractor.dart` (xử lý chuỗi cửa hàng, ngày tháng & mục tiền trọ) |
-| **Nguyễn Việt Anh** | Cấu hình Build, Providers & Pipeline | `pubspec.yaml`, `providers/wallet_provider.dart`, `main.dart`, xử lý dependencies |
+| Module Kỹ Thuật | File / Thư Mục |
+|:---|:---|
+| Trích xuất AI On-Device & Camera Scan | `services/mlkit_ocr_service.dart`, `screens/camera/receipt_scanner_screen.dart` |
+| CSDL SQLite Local & Logic Quỹ Nhóm | `services/database_helper.dart`, `models/group_model.dart` |
+| Giao Diện UI/UX Flutter & Web Shell | `screens/home/dashboard_screen.dart`, `screens/review/review_receipt_screen.dart`, `screens/web/web_shell_screen.dart` |
+| Regex Extractor Porting sang Dart | `extractor/dart_receipt_extractor.dart` |
+| State Providers, API Sync & JWT | `providers/auth_provider.dart`, `providers/wallet_provider.dart`, `services/sync_service.dart` |
 
 ---
 
