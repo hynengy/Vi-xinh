@@ -40,10 +40,11 @@ flowchart TB
 
 ## 3. Luồng Xác Thực JWT (Authentication & Authorization)
 
-1. Client gọi `POST /api/auth/login` hoặc `POST /api/auth/register` qua API Gateway (`:8000`).
-2. **Auth Service** kiểm tra mật khẩu (băm bằng PBKDF2/Werkzeug) và phát hành **JWT Token (HS256)** chứa `sub`, `user_id`, `email`, `full_name`, `role`, `iat`, `exp`.
-3. Client đính kèm header `Authorization: Bearer <access_token>` cho mọi yêu cầu tiếp theo.
-4. **API Gateway** kiểm tra chữ ký và hạn dùng JWT trước khi định tuyến; các microservice phía sau tiếp tục xác thực lại JWT (`@jwt_required`) và trích xuất `user_id` trực tiếp từ token (ngăn truy cập chéo dữ liệu người dùng khác).
+1. Client gọi `POST /api/auth/login`, `POST /api/auth/register` hoặc `POST /api/auth/google` (Google OAuth 2.0; thiết bị di động/WebView dùng `POST /api/auth/google/callback` ở chế độ `redirect`) qua API Gateway (`:8000`).
+2. **Auth Service** kiểm tra mật khẩu (băm bằng PBKDF2/Werkzeug) hoặc xác thực Google ID Token và phát hành **JWT Token (HS256)** chứa `sub`, `user_id`, `email`, `full_name`, `role`, `iat`, `exp`.
+3. Chức năng quên mật khẩu gửi mã **OTP thật qua Gmail SMTP** (`POST /api/auth/otp/send`), lưu trong bảng `otp_codes` dùng chung giữa các worker (không trả mã OTP trực tiếp về client).
+4. Client đính kèm header `Authorization: Bearer <access_token>` cho mọi yêu cầu tiếp theo.
+5. **API Gateway** kiểm tra chữ ký và hạn dùng JWT trước khi định tuyến; các microservice phía sau tiếp tục xác thực lại JWT (`@jwt_required`) và trích xuất `user_id` trực tiếp từ token (ngăn truy cập chéo dữ liệu người dùng khác).
 
 ## 4. Hướng Dẫn Chạy Hệ Thống
 

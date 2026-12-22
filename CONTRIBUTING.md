@@ -37,7 +37,7 @@ Nhằm đảm bảo quá trình làm việc nhóm 05 thành viên trên GitHub k
 
 ## 3. Quy Trình Đẩy Code & Pull Request (PR)
 
-1. Cập nhật nhánh nhánh chính trước khi code:
+1. Cập nhật nhánh chính trước khi code:
    ```bash
    git checkout develop
    git pull origin develop

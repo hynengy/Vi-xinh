@@ -6,7 +6,9 @@
 
 ## 1. Tổng Quan Kiến Trúc Ứng Dụng Mobile
 
-Ứng dụng di động **Ví Xinh** được phát triển trên nền tảng **Flutter 3.x** đa nền tảng (Android & iOS), ứng dụng trực tiếp công nghệ **Google ML Kit Text Recognition on-device** cho tốc độ bóc tách tức thì (< 500ms) không cần gửi ảnh lên server.
+Ứng dụng di động **Ví Xinh** được phát triển trên nền tảng **Flutter 3.x** dành cho **Android**, kết hợp:
+- **WebShellScreen (`webview_flutter` + `webview_flutter_android`):** đồng bộ giao diện Cloud Production (`https://vi-xinh.vercel.app`), hỗ trợ **Chụp ảnh / Tải ảnh** qua `setOnShowFileSelector`, **Đăng nhập Google** qua chế độ `redirect` + User-Agent Chrome Mobile, và **OTP Gmail SMTP thật**.
+- **Module Native Flutter:** **Google ML Kit Text Recognition on-device** + `DartReceiptExtractor` + SQLite (`sqflite`) + đồng bộ API Gateway cổng `:8000` kèm JWT Bearer Token.
 
 ```mermaid
 graph TD
@@ -73,14 +75,13 @@ phase-2-mobile-app/
 
 ---
 
-## 4. Hướng Dẫn Cài Đặt & Chạy Thử Trên Android & iOS
+## 4. Hướng Dẫn Cài Đặt & Chạy Thử Trên Android
 
-Ứng dụng được thiết kế kiến trúc chuẩn **Cross-Platform (Flutter)**, hỗ trợ 100% cả **Android** và **iOS** dùng chung một cơ sở mã nguồn (`lib/`).
+*(Dự án đã lược bỏ thư mục `ios/` để tập trung hoàn thiện cho nền tảng **Android** & **Web**).*
 
 ### Yêu cầu môi trường:
 - **Flutter SDK**: Phiên bản 3.10 trở lên.
-- **Dành cho Android**: Android Studio, Android SDK (minSdk 21+), JDK 11 hoặc 17.
-- **Dành cho iOS**: Máy Mac cài đặt macOS & Xcode 14+, CocoaPods (`sudo gem install cocoapods`).
+- **Dành cho Android**: Android Studio, Android SDK (compileSdk/targetSdk 36), JDK 17, Gradle 9.5.0, AGP 8.11.1, Kotlin 2.2.20.
 
 ---
 
@@ -93,10 +94,13 @@ cd phase-2-mobile-app
 # 2. Cài đặt các thư viện Dart
 flutter pub get
 
-# 3. Chạy thử trên máy ảo Android hoặc điện thoại Android (cắm USB bật USB Debugging)
+# 3. Chạy kiểm thử tự động (31/31 tests)
+flutter test
+
+# 4. Chạy thử trên máy ảo Android hoặc điện thoại Android (cắm USB bật USB Debugging)
 flutter run -d android
 
-# 4. Xuất file cài đặt APK (để gửi và cài trực tiếp trên mọi máy Android)
+# 5. Xuất file cài đặt APK (để gửi và cài trực tiếp trên mọi máy Android)
 flutter build apk --release
 # File APK xuất ra tại: build/app/outputs/flutter-apk/app-release.apk
 
@@ -106,35 +110,8 @@ flutter build appbundle --release
 
 ---
 
-### B. Khởi chạy & Đóng gói trên iOS (iPhone / iPad)
+### B. Dùng ngay không cần cài máy ảo (PWA - Cài màn hình chính cho Android)
 
-Cấu hình quyền Camera (`NSCameraUsageDescription`), Thư viện ảnh (`NSPhotoLibraryUsageDescription`), Microphone (`NSMicrophoneUsageDescription`) và Podfile đã được cấu hình sẵn tại `ios/Runner/Info.plist` và `ios/Podfile`.
-
-```bash
-# 1. Di chuyển vào thư mục Mobile
-cd phase-2-mobile-app
-
-# 2. Cài đặt các thư viện Dart
-flutter pub get
-
-# 3. Cài đặt CocoaPods cho iOS
-cd ios
-pod install
-cd ..
-
-# 4. Chạy trên máy ảo iPhone Simulator hoặc iPhone cắm dây
-flutter run -d ios
-
-# 5. Mở dự án trong Xcode để ký chứng chỉ và xuất bản lên TestFlight / App Store
-open ios/Runner.xcworkspace
-# Trong Xcode: Chọn Product -> Archive -> Distribute App
-```
-
----
-
-### C. Dùng ngay không cần cài máy ảo (PWA - Cài màn hình chính cho cả iOS & Android)
-
-Bên cạnh mã nguồn native Flutter, bản Web Demo (`phase-1-web-demo`) cũng đã được tích hợp công nghệ **PWA (Progressive Web App)**:
-- **Trên iPhone (Safari):** Truy cập địa chỉ web -> Bấm nút **Chia sẻ (Share)** -> Chọn **"Thêm vào Màn hình chính" (Add to Home Screen)**.
-- **Trên Android (Chrome):** Truy cập địa chỉ web -> Bấm menu 3 chấm -> Chọn **"Cài đặt ứng dụng" (Install App)**.
-- Ứng dụng lập tức xuất hiện icon ngoài màn hình điện thoại, hoạt động độc lập toàn màn hình như ứng dụng tải từ App Store / Google Play.
+Bên cạnh file `Vi-Xinh-Android.apk`, bản Web (`https://vi-xinh.vercel.app`) cũng đã tích hợp **PWA (Progressive Web App)**:
+- **Trên Android (Chrome):** Truy cập `https://vi-xinh.vercel.app` -> Bấm menu 3 chấm -> Chọn **"Cài đặt ứng dụng" (Install App)**.
+- Ứng dụng xuất hiện ngoài màn hình điện thoại và hoạt động độc lập như app native.

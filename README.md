@@ -96,34 +96,50 @@ graph TD
 
 ```
 Ví Xinh/
-├── Vi-Xinh-Android.apk          # File cài đặt Android Release hoàn chỉnh (~80.9 MB)
+├── Vi-Xinh-Android.apk          # File cài đặt Android Release hoàn chỉnh (~81.5 MB)
+├── docker-compose.yml           # Triển khai 6 containers (API Gateway + 5 Microservices)
+├── run_microservices.py         # Khởi chạy đồng thời 5 Microservices + Gateway cục bộ (Port 8000–8005)
 ├── index.html                   # Giao diện chính Web PWA (Khung phần cứng di động 440px)
 ├── review.html                  # Giao diện Review kết quả bóc tách hóa đơn 4 cột
 ├── css/
 │   └── style.css                # Hệ thống CSS Design System chuẩn Mobile Frame
 ├── js/
-│   └── app.js                   # Logic ứng dụng Frontend, lưu trữ Offline & API client
+│   └── app.js                   # Logic ứng dụng Frontend, Google Sign-In, OTP & API client
 ├── api/
 │   └── index.py                 # Serverless WSGI Middleware cho Vercel Cloud
-├── phase-1-web-demo/            # [Phase 1] Mã nguồn Web Fullstack
-│   ├── backend/
-│   │   ├── core/                # Cấu hình biến môi trường, pipeline xử lý, email OTP
-│   │   ├── database/            # Quản trị CSDL (Dual Cloud PostgreSQL + SQLite)
-│   │   ├── extractor/           # Bộ lọc Regex trích xuất dự phòng
-│   │   ├── llm/                 # Tích hợp Gemini Flash Lite API, nén ảnh, đo Token
-│   │   ├── prompts/             # System Prompt & JSON Schema chuẩn
-│   │   └── app.py               # RESTful API Endpoints (Flask)
+├── services/                    # Kiến trúc 5 Microservices độc lập + API Gateway (Docker)
+│   ├── gateway/                 # API Gateway (:8000) - Routing, JWT Guard, Unified Swagger (/docs)
+│   ├── auth_service/            # Auth & User Service (:8001) - JWT, OTP Gmail SMTP, Google OAuth
+│   ├── receipt_service/         # Receipt AI Service (:8002) - Gemini Multimodal + Regex Validator
+│   ├── transaction_service/     # Transaction Service (:8003) - CRUD Thu/Chi & Đồng bộ
+│   ├── budget_service/          # Budget & Planning Service (:8004) - Ngân sách, Tiết kiệm, Định kỳ
+│   ├── analytics_service/       # Analytics & AI Advisor (:8005) - Thống kê & Cố vấn AI
+│   └── common/                  # JWT auth, OpenAPI/Swagger helper & env loader dùng chung
+├── docs/
+│   ├── microservices_architecture.md
+│   ├── database_design.md
+│   └── pipeline_architecture.md
+├── postman/
+│   └── ViXinh_Microservices.postman_collection.json
+├── phase-1-web-demo/            # [Phase 1] Mã nguồn Web Fullstack & Vercel deployment
+│   ├── api/index.py             # Serverless entry point cho Vercel
+│   ├── backend/                 # core/, database/, extractor/, llm/, prompts/, app.py
+│   ├── frontend/                # Giao diện Web phục vụ qua Gateway & Vercel
+│   ├── vercel.json              # Cấu hình rewrites cho Vercel Serverless
 │   ├── run.py                   # Script khởi chạy Web Server cục bộ (Port 5000)
 │   └── requirements.txt         # Danh mục thư viện phụ thuộc
-├── phase-2-mobile-app/          # [Phase 2] Mã nguồn ứng dụng Di động Flutter
-│   ├── lib/                     # UI Screens, Web Shell Screen, Database SQLite
+├── phase-2-mobile-app/          # [Phase 2] Mã nguồn ứng dụng Di động Android (Flutter)
+│   ├── android/                 # Cấu hình Android native (AGP 8.11.1, Kotlin 2.2.20, Gradle 9.5.0)
+│   ├── lib/                     # WebShellScreen (Chrome UA + FileSelector), ML Kit OCR, SQLite, Sync
+│   ├── test/                    # 31/31 Flutter unit & widget tests
 │   └── pubspec.yaml             # Cấu hình thư viện di động Flutter
-├── tests/                       # Hệ thống kiểm thử tự động (50/50 tests passed)
+├── tests/                       # Hệ thống kiểm thử tự động (57/57 pytest PASSED)
 │   ├── test_database.py         # Kiểm thử tài khoản, giao dịch, ngân sách
-│   ├── test_email_service.py    # Kiểm thử gửi mã OTP email
-│   ├── test_extractor.py        # Kiểm thử bóc tách hóa đơn (WinMart, Highlands, tiền trọ)
+│   ├── test_email_service.py    # Kiểm thử gửi mã OTP Gmail SMTP thật
+│   ├── test_extractor.py        # Kiểm thử bóc tách hóa đơn (WinMart+, Highlands, tiền trọ)
+│   ├── test_microservices.py    # Kiểm thử 5 Microservices + Gateway + JWT + Swagger
 │   └── test_wallet_logic.py     # Kiểm thử chia tiền & bù trừ giao dịch
-├── vercel.json                  # Cấu hình triển khai đám mây Vercel Serverless
+├── vercel.json                  # Cấu hình triển khai Vercel Serverless (thư mục gốc)
 └── README.md                    # Tài liệu giới thiệu & Hướng dẫn chính
 ```
 
@@ -161,7 +177,7 @@ Ví Xinh/
 
 #### Cách 1: Cài đặt trực tiếp từ file APK có sẵn (Khuyên dùng)
 File cài đặt Release đã được biên dịch sẵn tại thư mục gốc của đồ án:
-👉 [Vi-Xinh-Android.apk](file:///c:/Users/Lenovo/Downloads/Ví%20Xinh/Vi-Xinh-Android.apk) *(Dung lượng: ~80.9 MB)*
+👉 [Vi-Xinh-Android.apk](Vi-Xinh-Android.apk) *(Dung lượng: ~81.5 MB / 85,434,842 bytes)*
 
 1. **Chuyển file APK sang điện thoại Android:**
    - Gửi file qua Zalo, Telegram, Google Drive, hoặc cắm cáp USB chép trực tiếp vào bộ nhớ máy.
@@ -172,7 +188,7 @@ File cài đặt Release đã được biên dịch sẵn tại thư mục gốc
 3. **Mở và trải nghiệm:**
    - Ứng dụng đã được cấu hình mặc định kết nối trực tiếp đến Cloud Production (`https://vi-xinh.vercel.app`).
    - Hoạt động mượt mà trên mọi đường truyền: **Wi-Fi, 4G, 5G**.
-   - Tự động đồng bộ giao diện mới nhất, hỗ trợ camera chụp hóa đơn trực tiếp và phân tích bằng Gemini AI.
+   - Hỗ trợ **Chụp ảnh / Tải ảnh** từ Camera & Thư viện (qua `setOnShowFileSelector`), **Đăng nhập Google** (chế độ `redirect` + User-Agent Chrome Mobile), **Quên mật khẩu OTP Gmail SMTP thật**, và phân tích hóa đơn bằng Gemini AI.
 
 #### Cách 2: Tự biên dịch lại file APK từ mã nguồn Flutter (Dành cho Developer)
 Nếu muốn chỉnh sửa mã nguồn di động và build lại:
@@ -184,37 +200,56 @@ cd phase-2-mobile-app
 flutter pub get
 
 # 3. Biên dịch bản Android Release APK hoàn chỉnh
-flutter build apk --release --android-skip-build-dependency-validation
+flutter build apk --release
 ```
 *Tệp APK thành phẩm sẽ nằm tại:* `phase-2-mobile-app/build/app/outputs/flutter-apk/app-release.apk`.
 
 ---
 
-### 🌐 Phụ lục B: Hướng dẫn Khởi chạy Web Application Cục Bộ (Localhost)
+### 🌐 Phụ lục B: Hướng dẫn Khởi chạy Hệ thống Microservices & Web Cục Bộ
 
+#### Cách 1: Bằng Docker Compose (Khuyên dùng — 5 Microservices + API Gateway)
+```powershell
+docker compose up -d --build
+```
+- **Web App & API Gateway:** `http://localhost:8000`
+- **Swagger UI hợp nhất (OpenAPI 3.0.3):** `http://localhost:8000/docs`
+- **Health Check tổng hợp:** `http://localhost:8000/health`
+- **Các service riêng lẻ:** Auth (`:8001`), Receipt AI (`:8002`), Transaction (`:8003`), Budget (`:8004`), Analytics (`:8005`).
+- **Dừng hệ thống:** `docker compose down`
+
+#### Cách 2: Chạy trực tiếp bằng Python trên máy cục bộ
+```powershell
+# Chạy toàn bộ 5 microservices + API Gateway (Port 8000–8005)
+python run_microservices.py
+```
+
+#### Cách 3: Chạy riêng bản Web monolith (Port 5000)
 Yêu cầu hệ thống: Máy tính cài đặt Python phiên bản 3.9 trở lên.
 
 ```bash
-# 1. Mở terminal tại thư mục gốc dự án
-cd "Ví Xinh"
-
-# 2. Tạo môi trường ảo Python (Virtual Environment)
+# 1. Tạo môi trường ảo Python (Virtual Environment)
 python -m venv venv
 
-# 3. Kích hoạt môi trường ảo:
+# 2. Kích hoạt môi trường ảo:
 # Trên Windows PowerShell:
 .\venv\Scripts\activate
 # Trên macOS / Linux:
 source venv/bin/activate
 
-# 4. Cài đặt các thư viện cần thiết
+# 3. Cài đặt các thư viện cần thiết
 pip install -r requirements.txt
 
-# 5. Cấu hình khóa bí mật trong file phase-1-web-demo/.env:
-# GOOGLE_API_KEY=AIzaSy... (Lấy miễn phí từ https://aistudio.google.com/)
-# DATABASE_URL=postgresql://neondb_owner:...@ep-....neon.tech/neondb?sslmode=require (Tùy chọn)
+# 4. Cấu hình khóa bí mật trong file phase-1-web-demo/.env:
+# GOOGLE_API_KEY=AIzaSy... (Lấy từ https://aistudio.google.com/)
+# GOOGLE_CLIENT_ID=...apps.googleusercontent.com (OAuth 2.0 Web Client)
+# SMTP_HOST=smtp.gmail.com
+# SMTP_PORT=587
+# SMTP_USER=your-gmail@gmail.com
+# SMTP_PASSWORD=xxxx xxxx xxxx xxxx (App Password 16 ký tự)
+# DATABASE_URL=postgresql://...neon.tech/neondb?sslmode=require (Tùy chọn)
 
-# 6. Khởi chạy Web Server cục bộ
+# 5. Khởi chạy Web Server cục bộ
 python phase-1-web-demo/run.py
 ```
 👉 Mở trình duyệt truy cập: `http://localhost:5000`
@@ -226,32 +261,38 @@ python phase-1-web-demo/run.py
 Ứng dụng được thiết kế tối ưu hóa cho kiến trúc Serverless trên Vercel:
 1. Đẩy toàn bộ mã nguồn lên kho chứa GitHub.
 2. Truy cập [Vercel Dashboard](https://vercel.com/) -> Bấm **Add New Project** -> Chọn kho chứa GitHub của dự án.
-3. Trong mục **Environment Variables**, khai báo:
+3. Trong mục **Environment Variables**, khai báo (tích chọn **Production**):
    - `GOOGLE_API_KEY`: Khóa API Gemini lấy từ Google AI Studio.
+   - `GOOGLE_CLIENT_ID`: OAuth 2.0 Client ID (thêm `https://vi-xinh.vercel.app` vào *Authorized JavaScript origins* và `https://vi-xinh.vercel.app/api/auth/google/callback` vào *Authorized redirect URIs*).
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` (địa chỉ Gmail đầy đủ), `SMTP_PASSWORD` (App Password 16 ký tự).
    - `DATABASE_URL`: *(Tùy chọn)* Chuỗi kết nối Cloud PostgreSQL từ Neon.tech để lưu trữ dữ liệu vĩnh viễn.
-4. Bấm **Deploy**. Vercel sẽ tự động khởi tạo hệ thống và cung cấp tên miền HTTPS an toàn (Ví dụ: `https://vi-xinh.vercel.app`).
+4. Bấm **Deploy**. Vercel sẽ tự động khởi tạo hệ thống và cung cấp tên miền HTTPS an toàn (`https://vi-xinh.vercel.app`).
 
 ---
 
-### 🧪 Phụ lục D: Hướng dẫn Chạy Bộ Kiểm Thử Tự Động (pytest)
+### 🧪 Phụ lục D: Hướng dẫn Chạy Bộ Kiểm Thử Tự Động (pytest & Flutter test)
 
-Dự án sở hữu bộ kiểm thử tự động toàn diện bao phủ 100% các chức năng cốt lõi (50 test cases):
+Dự án sở hữu bộ kiểm thử tự động toàn diện bao phủ Backend, Microservices và Mobile (**57 pytest + 31 Flutter tests**):
 ```bash
-# Kích hoạt môi trường ảo và chạy kiểm thử
+# Kiểm thử Backend & Microservices
 pytest -v
+
+# Kiểm thử ứng dụng Flutter Android
+cd phase-2-mobile-app && flutter test
 ```
 **Báo cáo kết quả kiểm thử tiêu chuẩn:**
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.9+, pytest-8.4.2
-collected 50 items
+collected 57 items
 
-tests\test_database.py .................                                 [ 34%]
-tests\test_email_service.py .....                                        [ 44%]
-tests\test_extractor.py ......................                           [ 88%]
+tests\test_database.py .................                                 [ 29%]
+tests\test_email_service.py ......                                       [ 40%]
+tests\test_extractor.py ......................                           [ 78%]
+tests\test_microservices.py ......                                       [ 89%]
 tests\test_wallet_logic.py ......                                        [100%]
 
-============================= 50 passed in 13.00s =============================
+============================= 57 passed =======================================
 ```
 
 ---
