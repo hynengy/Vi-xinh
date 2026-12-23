@@ -16,4 +16,4 @@ COPY phase-1-web-demo/backend/__init__.py ./phase-1-web-demo/backend/__init__.py
 
 EXPOSE 8002
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8002", "--workers", "2", "--threads", "4", "--timeout", "120", "services.receipt_service.app:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8002} --workers 2 --threads 4 --timeout 120 services.receipt_service.app:app"]

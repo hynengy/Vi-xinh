@@ -15,4 +15,4 @@ COPY phase-1-web-demo/backend/__init__.py ./phase-1-web-demo/backend/__init__.py
 
 EXPOSE 8005
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8005", "--workers", "2", "--threads", "4", "--timeout", "120", "services.analytics_service.app:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8005} --workers 2 --threads 4 --timeout 120 services.analytics_service.app:app"]

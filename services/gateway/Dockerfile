@@ -12,4 +12,4 @@ COPY phase-1-web-demo/frontend ./phase-1-web-demo/frontend
 
 EXPOSE 8000
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4", "--timeout", "120", "services.gateway.app:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 4 --timeout 120 services.gateway.app:app"]

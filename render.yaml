@@ -1,0 +1,124 @@
+# Render Blueprint (100% Free Tier) - Hệ thống 6 container Docker Ví Xinh
+# Cách deploy miễn phí:
+# 1. Đăng nhập https://dashboard.render.com (chọn gói Free, không cần thẻ).
+# 2. Bấm "New +" -> "Blueprint" -> chọn repo GitHub `hynengy/Vi-xinh`.
+# 3. Nhập các biến môi trường bí mật (sync: false) khi Render yêu cầu:
+#    JWT_SECRET, GOOGLE_API_KEY, GOOGLE_CLIENT_ID, SMTP_USER, SMTP_PASSWORD
+#    (Tùy chọn: AUTH_DATABASE_URL, TRANSACTION_DATABASE_URL, BUDGET_DATABASE_URL từ Neon Postgres free).
+# 4. Sau khi deploy xong, copy URL của `vixinh-api-gateway` (ví dụ https://vixinh-api-gateway.onrender.com).
+#    Mở URL đó sẽ dùng được cả Web, /docs (Swagger UI) và /health.
+
+services:
+  - type: web
+    name: vixinh-auth-service
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/auth_service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8001"
+      - key: JWT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: AUTH_DATABASE_URL
+        sync: false
+
+  - type: web
+    name: vixinh-receipt-service
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/receipt_service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8002"
+      - key: JWT_SECRET
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+
+  - type: web
+    name: vixinh-transaction-service
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/transaction_service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8003"
+      - key: JWT_SECRET
+        sync: false
+      - key: TRANSACTION_DATABASE_URL
+        sync: false
+
+  - type: web
+    name: vixinh-budget-service
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/budget_service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8004"
+      - key: JWT_SECRET
+        sync: false
+      - key: BUDGET_DATABASE_URL
+        sync: false
+      - key: TRANSACTION_SERVICE_URL
+        value: https://vixinh-transaction-service.onrender.com
+
+  - type: web
+    name: vixinh-analytics-service
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/analytics_service/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8005"
+      - key: JWT_SECRET
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: TRANSACTION_SERVICE_URL
+        value: https://vixinh-transaction-service.onrender.com
+      - key: BUDGET_SERVICE_URL
+        value: https://vixinh-budget-service.onrender.com
+
+  - type: web
+    name: vixinh-api-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./services/gateway/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: JWT_SECRET
+        sync: false
+      - key: AUTH_SERVICE_URL
+        value: https://vixinh-auth-service.onrender.com
+      - key: RECEIPT_SERVICE_URL
+        value: https://vixinh-receipt-service.onrender.com
+      - key: TRANSACTION_SERVICE_URL
+        value: https://vixinh-transaction-service.onrender.com
+      - key: BUDGET_SERVICE_URL
+        value: https://vixinh-budget-service.onrender.com
+      - key: ANALYTICS_SERVICE_URL
+        value: https://vixinh-analytics-service.onrender.com

@@ -15,4 +15,4 @@ COPY phase-1-web-demo/backend/__init__.py ./phase-1-web-demo/backend/__init__.py
 RUN mkdir -p /app/data/services
 EXPOSE 8004
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8004", "--workers", "2", "--threads", "4", "services.budget_service.app:app"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8004} --workers 2 --threads 4 services.budget_service.app:app"]
