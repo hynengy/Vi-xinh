@@ -127,6 +127,11 @@ def get_stats():
 def get_chart():
     months = request.args.get("months", 6, type=int)
     txs = _fetch_transactions(g.jwt_token)
+    if txs is None:
+        return jsonify({
+            "error": "Không thể kết nối Transaction Service để tổng hợp biểu đồ",
+            "error_code": "upstream_unavailable",
+        }), 503
     monthly: Dict[str, Dict[str, float]] = defaultdict(lambda: {"expense": 0.0, "income": 0.0})
     for t in txs:
         ym = str(t.get("transaction_date") or datetime.now().strftime("%Y-%m"))[:7]
@@ -157,6 +162,11 @@ def ai_spending_summary():
         ]
     else:
         txs = _fetch_transactions(g.jwt_token)
+        if txs is None:
+            return jsonify({
+                "error": "Không thể kết nối Transaction Service để phân tích chi tiêu",
+                "error_code": "upstream_unavailable",
+            }), 503
 
     budgets = _fetch_budgets(g.jwt_token)
     user_name = data.get("user_name") or g.current_user.get("full_name") or "Bạn"

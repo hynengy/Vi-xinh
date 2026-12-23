@@ -339,6 +339,7 @@ def test_validation_and_upstream_failure_handling(isolated_services):
 
     with isolated_services["analytics"].test_client() as anc:
         with patch("services.analytics_service.app.requests.get", side_effect=_req.ConnectionError("down")):
-            r = anc.get("/api/stats", headers=hdr)
-            assert r.status_code == 503
-            assert r.get_json()["error_code"] == "upstream_unavailable"
+            for path in ("/api/stats", "/api/stats/chart", "/api/ai/spending-summary"):
+                r = anc.get(path, headers=hdr)
+                assert r.status_code == 503
+                assert r.get_json()["error_code"] == "upstream_unavailable"
