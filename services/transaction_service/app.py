@@ -55,9 +55,13 @@ def handle_transactions():
         ensure_user_shadow(db, g.current_user)
         data = dict(request.json or {})
         data["user_id"] = uid
-        amount = float(data.get("amount", 0))
-        if amount < 0:
+        try:
+            amount = float(data.get("amount"))
+        except (TypeError, ValueError):
             return jsonify({"error": "Số tiền không hợp lệ"}), 400
+        if amount <= 0:
+            return jsonify({"error": "Số tiền phải lớn hơn 0"}), 400
+        data["amount"] = amount
         tx_id = db.add_transaction(data)
         return jsonify({"success": True, "transaction_id": tx_id}), 201
 

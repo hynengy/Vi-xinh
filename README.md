@@ -6,7 +6,7 @@
 > 🌐 **Live Web Demo:** [https://vi-xinh.vercel.app](https://vi-xinh.vercel.app)  
 > 🐳 **Microservices + Docker Compose:** `docker compose up -d --build` -> `http://localhost:8000` (Swagger: `/docs`, Health: `/health`)  
 > 📱 **Bản cài đặt Android APK (Release):** [Vi-Xinh-Android.apk](Vi-Xinh-Android.apk) *(~80.9 MB — Flutter Native đồng bộ API Gateway & JWT)*  
-> 🧪 **Kiểm thử tự động:** `57/57 tests pytest PASSED` & `31/31 Flutter tests PASSED`  
+> 🧪 **Kiểm thử tự động:** `59/59 tests pytest PASSED` & `31/31 Flutter tests PASSED`  
 > 🔐 **Xác thực:** JWT (HS256), Đăng nhập Google (OAuth 2.0) & OTP Gmail SMTP thật  
 > ☁️ **Cơ sở dữ liệu:** Cloud Database PostgreSQL (Neon.tech SSL) + Fallback SQLite Offline  
 > 🔑 **Biến môi trường chính:** `GOOGLE_API_KEY`, `GOOGLE_CLIENT_ID`, `SMTP_USER`, `SMTP_PASSWORD` (trong `phase-1-web-demo/.env`)
@@ -116,7 +116,7 @@ Ví Xinh/
 │   ├── lib/                     # WebShellScreen (Chrome UA + FileSelector), ML Kit OCR, SQLite, Sync
 │   ├── test/                    # 31/31 Flutter unit & widget tests
 │   └── pubspec.yaml             # Cấu hình thư viện di động Flutter
-├── tests/                       # Hệ thống kiểm thử tự động (57/57 pytest PASSED)
+├── tests/                       # Hệ thống kiểm thử tự động (59/59 pytest PASSED)
 │   ├── test_database.py         # Kiểm thử tài khoản, giao dịch, ngân sách
 │   ├── test_email_service.py    # Kiểm thử gửi mã OTP Gmail SMTP thật
 │   ├── test_extractor.py        # Kiểm thử bóc tách hóa đơn (WinMart+, Highlands, tiền trọ)
@@ -255,7 +255,7 @@ python phase-1-web-demo/run.py
 
 ### 🧪 Phụ lục D: Hướng dẫn Chạy Bộ Kiểm Thử Tự Động (pytest & Flutter test)
 
-Dự án sở hữu bộ kiểm thử tự động toàn diện bao phủ Backend, Microservices và Mobile (**57 pytest + 31 Flutter tests**):
+Dự án sở hữu bộ kiểm thử tự động toàn diện bao phủ Backend, Microservices và Mobile (**59 pytest + 31 Flutter tests**):
 ```bash
 # Kiểm thử Backend & Microservices
 pytest -v
@@ -267,7 +267,7 @@ cd phase-2-mobile-app && flutter test
 ```text
 ============================= test session starts =============================
 platform win32 -- Python 3.9+, pytest-8.4.2
-collected 57 items
+collected 59 items
 
 tests\test_database.py .................                                 [ 29%]
 tests\test_email_service.py ......                                       [ 40%]
@@ -275,7 +275,7 @@ tests\test_extractor.py ......................                           [ 78%]
 tests\test_microservices.py ......                                       [ 89%]
 tests\test_wallet_logic.py ......                                        [100%]
 
-============================= 57 passed =======================================
+============================= 59 passed =======================================
 ```
 
 ---

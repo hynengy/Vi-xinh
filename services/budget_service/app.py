@@ -101,7 +101,13 @@ def handle_budgets():
         data = request.json or {}
         if not data.get("category") or data.get("limit_amount") is None:
             return jsonify({"error": "Thiếu category hoặc limit_amount"}), 400
-        budget_id = db.upsert_budget(uid, data["category"], float(data["limit_amount"]))
+        try:
+            limit_amount = float(data["limit_amount"])
+        except (TypeError, ValueError):
+            return jsonify({"error": "Hạn mức ngân sách không hợp lệ"}), 400
+        if limit_amount <= 0:
+            return jsonify({"error": "Hạn mức ngân sách phải lớn hơn 0"}), 400
+        budget_id = db.upsert_budget(uid, data["category"], limit_amount)
         return jsonify({"success": True, "budget_id": budget_id}), 201
 
     raw_budgets = db.get_budgets(user_id=uid)

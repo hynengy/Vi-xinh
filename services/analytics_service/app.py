@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import requests
 from flask import Flask, g, jsonify, request
@@ -38,7 +38,7 @@ app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": "*"}})
 
 
-def _fetch_transactions(jwt_token: str) -> List[Dict]:
+def _fetch_transactions(jwt_token: str) -> Optional[List[Dict]]:
     try:
         r = requests.get(
             f"{TRANSACTION_SERVICE_URL}/api/transactions",
@@ -50,7 +50,7 @@ def _fetch_transactions(jwt_token: str) -> List[Dict]:
             return r.json()
     except Exception:
         pass
-    return []
+    return None
 
 
 def _fetch_budgets(jwt_token: str) -> List[Dict]:
@@ -85,6 +85,11 @@ def health():
 @jwt_required
 def get_stats():
     txs = _fetch_transactions(g.jwt_token)
+    if txs is None:
+        return jsonify({
+            "error": "Không thể kết nối Transaction Service để tổng hợp thống kê",
+            "error_code": "upstream_unavailable",
+        }), 503
     budgets = _fetch_budgets(g.jwt_token)
     total_expense = sum(float(t.get("amount", 0)) for t in txs if t.get("type") == "expense")
     total_income = sum(float(t.get("amount", 0)) for t in txs if t.get("type") == "income")

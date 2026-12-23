@@ -313,3 +313,32 @@ def test_budget_ownership_and_llm_config_auth(isolated_services):
         assert gw.get("/api/llm/config").status_code == 401
         assert gw.post("/api/llm/config", json={"google_api_key": "fake-key"}).status_code == 401
         assert gw.post("/api/ocr/config", json={"google_api_key": "fake-key"}).status_code == 401
+
+
+def test_validation_and_upstream_failure_handling(isolated_services):
+    """Kiểm thử GD04, GD05 (amount <= 0 / không phải số), KH04 (limit âm) và TH06 (upstream lỗi -> 503)."""
+    import requests as _req
+
+    with isolated_services["auth"].test_client() as ac:
+        token = ac.post("/api/auth/register", json={
+            "full_name": "Validator",
+            "email": "validator@vixinh.test",
+            "password": "secret123",
+        }).get_json()["access_token"]
+    hdr = {"Authorization": f"Bearer {token}"}
+
+    with isolated_services["transaction"].test_client() as tc:
+        assert tc.post("/api/transactions", headers=hdr, json={"merchant_name": "Zero", "amount": 0}).status_code == 400
+        assert tc.post("/api/transactions", headers=hdr, json={"merchant_name": "Bad", "amount": "abc"}).status_code == 400
+        assert tc.post("/api/transactions", headers=hdr, json={"merchant_name": "Neg", "amount": -500}).status_code == 400
+
+    with isolated_services["budget"].test_client() as bc:
+        assert bc.post("/api/budgets", headers=hdr, json={"category": "food", "limit_amount": -5000}).status_code == 400
+        assert bc.post("/api/budgets", headers=hdr, json={"category": "food", "limit_amount": 0}).status_code == 400
+        assert bc.post("/api/budgets", headers=hdr, json={"category": "food", "limit_amount": "xyz"}).status_code == 400
+
+    with isolated_services["analytics"].test_client() as anc:
+        with patch("services.analytics_service.app.requests.get", side_effect=_req.ConnectionError("down")):
+            r = anc.get("/api/stats", headers=hdr)
+            assert r.status_code == 503
+            assert r.get_json()["error_code"] == "upstream_unavailable"
