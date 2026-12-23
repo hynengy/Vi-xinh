@@ -768,11 +768,49 @@ def handle_budgets():
     return jsonify(budgets)
 
 
+def _require_jwt_uid():
+    """Trích xuất và xác thực user_id từ Bearer JWT Token cho bản monolith/Vercel."""
+    import sys
+    root_dir = Path(__file__).resolve().parent.parent.parent
+    if str(root_dir) not in sys.path:
+        sys.path.insert(0, str(root_dir))
+    from services.common.jwt_auth import decode_access_token, extract_bearer_token
+
+    token = extract_bearer_token()
+    if not token:
+        return None, (jsonify({"error": "Yêu cầu Bearer JWT Token"}), 401)
+    try:
+        claims = decode_access_token(token)
+        return int(claims["user_id"]), None
+    except Exception:
+        return None, (jsonify({"error": "JWT Token không hợp lệ hoặc đã hết hạn"}), 401)
+
+
+def _check_record_owner(table: str, record_id: int, uid: int, label: str):
+    if table not in {"budgets", "savings", "recurring_transactions"}:
+        return jsonify({"error": "Bảng dữ liệu không hợp lệ"}), 400
+    with db.get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(f"SELECT user_id FROM {table} WHERE id = ?", (record_id,))
+        row = cur.fetchone()
+    if not row:
+        return jsonify({"error": f"Không tìm thấy {label}"}), 404
+    owner_id = row["user_id"] if isinstance(row, dict) else row[0]
+    if int(owner_id) != uid:
+        return jsonify({"error": f"Không có quyền thao tác {label} của người khác"}), 403
+    return None
+
+
 @app.route("/api/budgets/<int:budget_id>", methods=["DELETE"])
 def delete_budget(budget_id):
-    """Xóa ngân sách."""
-    success = db.delete_budget(budget_id)
-    if success:
+    """Xóa ngân sách (kiểm tra JWT & quyền sở hữu)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    owner_err = _check_record_owner("budgets", budget_id, uid, "ngân sách")
+    if owner_err:
+        return owner_err
+    if db.delete_budget(budget_id):
         return jsonify({"success": True})
     return jsonify({"error": "Không tìm thấy"}), 404
 
@@ -798,16 +836,21 @@ def handle_savings():
 
 @app.route("/api/savings/<int:saving_id>", methods=["PUT", "DELETE"])
 def saving_detail(saving_id):
-    """PUT: Cập nhật. DELETE: Xóa."""
+    """PUT: Cập nhật. DELETE: Xóa (kiểm tra JWT & quyền sở hữu)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    owner_err = _check_record_owner("savings", saving_id, uid, "mục tiêu tiết kiệm")
+    if owner_err:
+        return owner_err
     if request.method == "DELETE":
-        success = db.delete_saving(saving_id)
-        if success:
+        if db.delete_saving(saving_id):
             return jsonify({"success": True})
         return jsonify({"error": "Không tìm thấy"}), 404
 
-    data = request.json or {}
-    success = db.update_saving(saving_id, data)
-    if success:
+    data = dict(request.json or {})
+    data.pop("user_id", None)
+    if db.update_saving(saving_id, data):
         return jsonify({"success": True})
     return jsonify({"error": "Cập nhật thất bại"}), 400
 
@@ -833,18 +876,28 @@ def handle_recurring():
 
 @app.route("/api/recurring/<int:rec_id>/toggle", methods=["POST"])
 def toggle_recurring(rec_id):
-    """Bật/tắt giao dịch định kỳ."""
-    success = db.toggle_recurring(rec_id)
-    if success:
+    """Bật/tắt giao dịch định kỳ (kiểm tra JWT & quyền sở hữu)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    owner_err = _check_record_owner("recurring_transactions", rec_id, uid, "khoản định kỳ")
+    if owner_err:
+        return owner_err
+    if db.toggle_recurring(rec_id):
         return jsonify({"success": True})
     return jsonify({"error": "Không tìm thấy"}), 404
 
 
 @app.route("/api/recurring/<int:rec_id>", methods=["DELETE"])
 def delete_recurring(rec_id):
-    """Xóa giao dịch định kỳ."""
-    success = db.delete_recurring(rec_id)
-    if success:
+    """Xóa giao dịch định kỳ (kiểm tra JWT & quyền sở hữu)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    owner_err = _check_record_owner("recurring_transactions", rec_id, uid, "khoản định kỳ")
+    if owner_err:
+        return owner_err
+    if db.delete_recurring(rec_id):
         return jsonify({"success": True})
     return jsonify({"error": "Không tìm thấy"}), 404
 
@@ -872,7 +925,10 @@ def llm_status():
 @app.route("/api/llm/config", methods=["GET", "POST"])
 @app.route("/api/ocr/config", methods=["GET", "POST"])
 def llm_config():
-    """Lấy hoặc lưu cấu hình GOOGLE_API_KEY (Google AI Studio)."""
+    """Lấy hoặc lưu cấu hình GOOGLE_API_KEY (yêu cầu JWT)."""
+    _, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     env_file = Path(__file__).resolve().parent.parent / ".env"
     if request.method == "POST":
         data = request.get_json() or {}

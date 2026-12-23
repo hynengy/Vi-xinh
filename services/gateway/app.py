@@ -43,9 +43,7 @@ PUBLIC_PREFIXES = (
     "/api/auth/google",
     "/api/categories",
     "/api/llm/status",
-    "/api/llm/config",
     "/api/ocr/status",
-    "/api/ocr/config",
 )
 
 ROUTE_TABLE: Tuple[Tuple[str, str], ...] = (

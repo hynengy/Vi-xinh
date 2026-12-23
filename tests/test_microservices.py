@@ -254,3 +254,62 @@ def test_api_gateway_routing_and_unified_swagger(isolated_services):
         docs = gw.get("/docs")
         assert docs.status_code == 200
         assert "SwaggerUIBundle" in docs.get_data(as_text=True)
+
+
+def test_budget_ownership_and_llm_config_auth(isolated_services):
+    """Kiểm thử chặn lỗi IDOR trên savings/recurring và chặn truy cập ẩn danh /api/llm/config."""
+    with isolated_services["auth"].test_client() as ac:
+        token_a = ac.post("/api/auth/register", json={
+            "full_name": "Owner A",
+            "email": "ownera@vixinh.test",
+            "password": "secret123",
+        }).get_json()["access_token"]
+        token_b = ac.post("/api/auth/register", json={
+            "full_name": "Attacker B",
+            "email": "attackerb@vixinh.test",
+            "password": "secret123",
+        }).get_json()["access_token"]
+
+    hdr_a = {"Authorization": f"Bearer {token_a}"}
+    hdr_b = {"Authorization": f"Bearer {token_b}"}
+
+    with isolated_services["budget"].test_client() as bc:
+        # User A creates saving & recurring
+        sav_res = bc.post("/api/savings", headers=hdr_a, json={
+            "name": "Mua laptop",
+            "target_amount": 15000000,
+        })
+        assert sav_res.status_code == 201
+        sav_id = sav_res.get_json()["saving_id"]
+
+        rec_res = bc.post("/api/recurring", headers=hdr_a, json={
+            "name": "Netflix",
+            "amount": 180000,
+            "frequency": "monthly",
+        })
+        assert rec_res.status_code == 201
+        rec_id = rec_res.get_json()["recurring_id"]
+
+        # User B MUST be blocked with 403 on User A's saving & recurring
+        assert bc.put(f"/api/savings/{sav_id}", headers=hdr_b, json={"saved_amount": 0}).status_code == 403
+        assert bc.delete(f"/api/savings/{sav_id}", headers=hdr_b).status_code == 403
+        assert bc.post(f"/api/recurring/{rec_id}/toggle", headers=hdr_b).status_code == 403
+        assert bc.delete(f"/api/recurring/{rec_id}", headers=hdr_b).status_code == 403
+
+        # User A can manage their own records
+        assert bc.put(f"/api/savings/{sav_id}", headers=hdr_a, json={"saved_amount": 500000}).status_code == 200
+        assert bc.post(f"/api/recurring/{rec_id}/toggle", headers=hdr_a).status_code == 200
+        assert bc.delete(f"/api/savings/{sav_id}", headers=hdr_a).status_code == 200
+        assert bc.delete(f"/api/recurring/{rec_id}", headers=hdr_a).status_code == 200
+
+    # /api/llm/config and /api/ocr/config MUST reject unauthenticated requests
+    with isolated_services["receipt"].test_client() as rc:
+        assert rc.get("/api/llm/config").status_code == 401
+        assert rc.post("/api/llm/config", json={"google_api_key": "fake-key"}).status_code == 401
+        assert rc.post("/api/ocr/config", json={"google_api_key": "fake-key"}).status_code == 401
+        assert rc.get("/api/llm/config", headers=hdr_a).status_code == 200
+
+    with isolated_services["gateway"].test_client() as gw:
+        assert gw.get("/api/llm/config").status_code == 401
+        assert gw.post("/api/llm/config", json={"google_api_key": "fake-key"}).status_code == 401
+        assert gw.post("/api/ocr/config", json={"google_api_key": "fake-key"}).status_code == 401

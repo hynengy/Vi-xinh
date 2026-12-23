@@ -130,6 +130,7 @@ def llm_status():
 
 @app.route("/api/llm/config", methods=["GET", "POST"])
 @app.route("/api/ocr/config", methods=["GET", "POST"])
+@jwt_required
 def llm_config():
     if request.method == "POST":
         data = request.json or {}
@@ -172,12 +173,18 @@ RECEIPT_OPENAPI_PATHS = {
     },
     "/api/llm/status": {"get": {"tags": ["LLM Config"], "summary": "Trạng thái Gemini AI Engine", "responses": {"200": {"description": "OK"}}}},
     "/api/llm/config": {
-        "get": {"tags": ["LLM Config"], "summary": "Xem cấu hình API Key (masked)", "responses": {"200": {"description": "OK"}}},
+        "get": {
+            "tags": ["LLM Config"],
+            "summary": "Xem cấu hình API Key (masked, yêu cầu JWT)",
+            "security": [{"BearerAuth": []}],
+            "responses": {"200": {"description": "OK"}, "401": {"description": "Chưa có JWT Token"}},
+        },
         "post": {
             "tags": ["LLM Config"],
-            "summary": "Cập nhật GOOGLE_API_KEY runtime",
+            "summary": "Cập nhật GOOGLE_API_KEY runtime (yêu cầu JWT)",
+            "security": [{"BearerAuth": []}],
             "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"google_api_key": {"type": "string"}}}}}},
-            "responses": {"200": {"description": "Đã lưu"}},
+            "responses": {"200": {"description": "Đã lưu"}, "401": {"description": "Chưa có JWT Token"}},
         },
     },
 }

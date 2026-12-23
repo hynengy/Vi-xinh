@@ -117,19 +117,30 @@ def budget_alerts():
     return jsonify({"alerts": alerts, "count": len(alerts)})
 
 
+def _check_ownership(table: str, record_id: int, uid: int, label: str):
+    """Kiểm tra bản ghi tồn tại và thuộc sở hữu của uid (chống lỗi IDOR)."""
+    allowed_tables = {"budgets", "savings", "recurring_transactions"}
+    if table not in allowed_tables:
+        return jsonify({"error": "Bảng dữ liệu không hợp lệ"}), 400
+    with db.get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(f"SELECT user_id FROM {table} WHERE id = ?", (record_id,))
+        row = cur.fetchone()
+    if not row:
+        return jsonify({"error": f"Không tìm thấy {label}"}), 404
+    owner_id = row["user_id"] if isinstance(row, dict) else row[0]
+    if int(owner_id) != uid:
+        return jsonify({"error": f"Không có quyền thao tác {label} của người khác"}), 403
+    return None
+
+
 @app.route("/api/budgets/<int:budget_id>", methods=["DELETE"])
 @jwt_required
 def delete_budget(budget_id):
     uid = int(g.current_user["user_id"])
-    with db.get_connection() as conn:
-        cur = conn.cursor()
-        cur.execute("SELECT user_id FROM budgets WHERE id = ?", (budget_id,))
-        row = cur.fetchone()
-    if not row:
-        return jsonify({"error": "Không tìm thấy ngân sách"}), 404
-    owner_id = row["user_id"] if isinstance(row, dict) else row[0]
-    if int(owner_id) != uid:
-        return jsonify({"error": "Không có quyền xóa ngân sách của người khác"}), 403
+    err = _check_ownership("budgets", budget_id, uid, "ngân sách")
+    if err:
+        return err
     db.delete_budget(budget_id)
     return jsonify({"success": True})
 
@@ -150,11 +161,17 @@ def handle_savings():
 @app.route("/api/savings/<int:saving_id>", methods=["PUT", "DELETE"])
 @jwt_required
 def saving_detail(saving_id):
+    uid = int(g.current_user["user_id"])
+    err = _check_ownership("savings", saving_id, uid, "mục tiêu tiết kiệm")
+    if err:
+        return err
     if request.method == "DELETE":
         if db.delete_saving(saving_id):
             return jsonify({"success": True})
         return jsonify({"error": "Không tìm thấy"}), 404
-    if db.update_saving(saving_id, request.json or {}):
+    payload = dict(request.json or {})
+    payload.pop("user_id", None)
+    if db.update_saving(saving_id, payload):
         return jsonify({"success": True})
     return jsonify({"error": "Cập nhật thất bại"}), 400
 
@@ -175,6 +192,10 @@ def handle_recurring():
 @app.route("/api/recurring/<int:rec_id>/toggle", methods=["POST"])
 @jwt_required
 def toggle_recurring(rec_id):
+    uid = int(g.current_user["user_id"])
+    err = _check_ownership("recurring_transactions", rec_id, uid, "khoản định kỳ")
+    if err:
+        return err
     if db.toggle_recurring(rec_id):
         return jsonify({"success": True})
     return jsonify({"error": "Không tìm thấy"}), 404
@@ -183,6 +204,10 @@ def toggle_recurring(rec_id):
 @app.route("/api/recurring/<int:rec_id>", methods=["DELETE"])
 @jwt_required
 def delete_recurring(rec_id):
+    uid = int(g.current_user["user_id"])
+    err = _check_ownership("recurring_transactions", rec_id, uid, "khoản định kỳ")
+    if err:
+        return err
     if db.delete_recurring(rec_id):
         return jsonify({"success": True})
     return jsonify({"error": "Không tìm thấy"}), 404
