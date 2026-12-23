@@ -330,28 +330,26 @@ class ReceiptParser:
 
     @staticmethod
     def extract_date(raw_text: str) -> str:
-        """Trích xuất ngày giao dịch."""
-        # 1. Thử "Tháng MM/YYYY" (ví dụ: Tháng 10/2026) hoặc "/MM/YYYY" (khi OCR mất số ngày đầu dòng)
-        month_match = re.search(r"th[áa]ng\s*(\d{1,2})[/-](\d{4})", raw_text, re.IGNORECASE)
-        if month_match:
-            m, y = month_match.groups()
-            return f"{int(y):04d}-{int(m):02d}-01"
-        slash_month_match = re.search(r"(?:^|[\s|])/(\d{1,2})/(\d{4})\b", raw_text)
-        if slash_month_match:
-            m, y = slash_month_match.groups()
-            if 1 <= int(m) <= 12:
-                return f"{int(y):04d}-{int(m):02d}-01"
-
-        # 2. Thử ngày tháng năm bằng chữ tiếng Việt
+        """Trích xuất ngày giao dịch (ưu tiên ngày đầy đủ trước khi fallback về tháng/năm)."""
+        # 1. Thử ngày tháng năm bằng chữ tiếng Việt (ví dụ: ngày 23 tháng 12 năm 2026)
         vn_match = re.search(r"ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*(?:n[ăa]m\s*)?(\d{2,4})?", raw_text, re.IGNORECASE)
         if vn_match:
             d, m, y = vn_match.groups()
+            d_int, m_int = int(d), int(m)
             y_val = int(y) if y else datetime.now().year
             if y_val < 100:
                 y_val += 2000
-            return f"{y_val:04d}-{int(m):02d}-{int(d):02d}"
+            if 1 <= d_int <= 31 and 1 <= m_int <= 12:
+                return f"{y_val:04d}-{m_int:02d}-{d_int:02d}"
 
-        # 3. Thử DD/MM/YYYY hoặc DD.MM.YYYY
+        # 2. Thử định dạng ISO YYYY-MM-DD hoặc YYYY/MM/DD
+        iso_match = re.search(r"(?:[^\d]|^)(20\d{2})[-/](\d{1,2})[-/](\d{1,2})(?:[^\d]|$)", raw_text)
+        if iso_match:
+            y_int, m_int, d_int = map(int, iso_match.groups())
+            if 1 <= d_int <= 31 and 1 <= m_int <= 12:
+                return f"{y_int:04d}-{m_int:02d}-{d_int:02d}"
+
+        # 3. Thử DD/MM/YYYY hoặc DD.MM.YYYY hoặc DD-MM-YYYY
         date_match = re.search(r"(?:[^\d]|^)(\d{1,2})[./-](\d{1,2})[./-](20\d{2}|\d{2,4})\b", raw_text)
         if not date_match:
             date_match = re.search(r"(?:[^\d]|^)(\d{1,2})[./-](\d{1,2})[./-](20\d{1,2}|\d{2})", raw_text)
@@ -360,11 +358,23 @@ class ReceiptParser:
             d_int, m_int = int(d), int(m)
             y_int = int(y)
             if y_int < 100:
-                y_int = 2026 if y_int in (20, 26) else y_int + 2000
+                y_int += 2000
             elif y_int < 1000:
-                y_int = 2026
+                y_int = datetime.now().year
             if 1 <= d_int <= 31 and 1 <= m_int <= 12:
                 return f"{y_int:04d}-{m_int:02d}-{d_int:02d}"
+
+        # 4. Fallback: "Tháng MM/YYYY" hoặc "/MM/YYYY" (khi OCR mất số ngày đầu dòng)
+        month_match = re.search(r"th[áa]ng\s*(\d{1,2})[/-](\d{4})", raw_text, re.IGNORECASE)
+        if month_match:
+            m, y = month_match.groups()
+            if 1 <= int(m) <= 12:
+                return f"{int(y):04d}-{int(m):02d}-01"
+        slash_month_match = re.search(r"(?:^|[\s|])/(\d{1,2})/(\d{4})\b", raw_text)
+        if slash_month_match:
+            m, y = slash_month_match.groups()
+            if 1 <= int(m) <= 12:
+                return f"{int(y):04d}-{int(m):02d}-01"
 
         # 4. Fuzzy match: Ngày và Tháng và Năm cùng xuất hiện gần nhau trên 1 dòng (ví dụ: 18.06.2026)
         fuzzy_match = re.search(r"\b(22|18|[0-2]?\d|3[01])\b[^\n]{0,25}\b(10|06|6|[01]?\d)\b[^\n]{0,25}\b(202\d)\b", raw_text)

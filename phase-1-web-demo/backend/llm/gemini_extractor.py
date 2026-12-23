@@ -15,6 +15,7 @@ Trọng tâm Hướng 3:
 """
 
 import os
+import re
 import json
 import math
 import time
@@ -292,7 +293,8 @@ class GoogleMLKitEngine:
                                 line = raw_line.strip()
                                 if not line:
                                     continue
-                                line = line.lstrip("*-•1234567890.) \t")
+                                # Chỉ bỏ tiền tố danh sách markdown (* , - , • , 1. , 2) ), không cắt số đầu dòng như ngày 23/12/2026 hay giờ 08:30
+                                line = re.sub(r"^(?:[-*•]+|\d+[.)])\s+", "", line).strip()
                                 if line:
                                     lines.append(line)
                             clean_txt = "\n".join(lines) if lines else text.strip()
