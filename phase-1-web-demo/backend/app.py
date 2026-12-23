@@ -106,6 +106,42 @@ def serve_static(filename):
 
 
 # ==================================================================
+#  JWT AUTH HELPER (DÙNG CHUNG CHO MONOLITH / VERCEL)
+# ==================================================================
+def _require_jwt_uid():
+    """Trích xuất và xác thực user_id từ Bearer JWT Token cho bản monolith/Vercel."""
+    import sys
+    root_dir = Path(__file__).resolve().parent.parent.parent
+    if str(root_dir) not in sys.path:
+        sys.path.insert(0, str(root_dir))
+    from services.common.jwt_auth import decode_access_token, extract_bearer_token
+
+    token = extract_bearer_token()
+    if not token:
+        return None, (jsonify({"error": "Yêu cầu Bearer JWT Token"}), 401)
+    try:
+        claims = decode_access_token(token)
+        return int(claims["user_id"]), None
+    except Exception:
+        return None, (jsonify({"error": "JWT Token không hợp lệ hoặc đã hết hạn"}), 401)
+
+
+def _check_record_owner(table: str, record_id: int, uid: int, label: str):
+    if table not in {"transactions", "budgets", "savings", "recurring_transactions"}:
+        return jsonify({"error": "Bảng dữ liệu không hợp lệ"}), 400
+    with db.get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(f"SELECT user_id FROM {table} WHERE id = ?", (record_id,))
+        row = cur.fetchone()
+    if not row:
+        return jsonify({"error": f"Không tìm thấy {label}"}), 404
+    owner_id = row["user_id"] if isinstance(row, dict) else row[0]
+    if int(owner_id) != uid:
+        return jsonify({"error": f"Không có quyền thao tác {label} của người khác"}), 403
+    return None
+
+
+# ==================================================================
 #  API 1: RECEIPT UPLOAD & GEMINI MULTIMODAL AI EXTRACTOR
 # ==================================================================
 @app.route("/api/receipts/upload", methods=["POST"])
@@ -114,6 +150,9 @@ def upload_receipt():
     Tải ảnh hóa đơn lên và trích xuất cấu trúc bằng Gemini Multimodal AI.
     Returns: { image_url, raw_text, merchant_name, amount, transaction_date, items[], notes, engine }
     """
+    _, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     try:
         if "receipt" not in request.files:
             return jsonify({"error": "Không tìm thấy file ảnh tải lên!"}), 400
@@ -171,6 +210,9 @@ def upload_receipt_image_only():
     """
     Chỉ tải ảnh lên máy chủ để lấy URL lưu trữ (dành cho client gửi ảnh/chuỗi văn bản).
     """
+    _, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     try:
         if "receipt" not in request.files:
             return jsonify({"error": "Không tìm thấy file ảnh!"}), 400
@@ -208,6 +250,9 @@ def parse_receipt_text():
     Nhận: { raw_text: str, image_url: str, engine: str }
     Trả về: kết quả bóc tách chuẩn cấu trúc { merchant_name, amount, date, items, discount, hotline, ... }
     """
+    _, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     data = request.json or {}
     raw_text = data.get("raw_text", "")
     image_url = data.get("image_url", "")
@@ -244,11 +289,23 @@ def get_llm_engines():
 @app.route("/api/transactions", methods=["GET", "POST"])
 def handle_transactions():
     """
-    GET: Lấy danh sách giao dịch gần nhất (query: user_id, limit)
-    POST: Lưu giao dịch đã xác thực (body: tx_data)
+    GET: Lấy danh sách giao dịch gần nhất của người dùng (yêu cầu JWT)
+    POST: Lưu giao dịch đã xác thực (yêu cầu JWT)
     """
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+
     if request.method == "POST":
-        data = request.json or {}
+        data = dict(request.json or {})
+        try:
+            amount = float(data.get("amount", 0))
+        except (TypeError, ValueError):
+            return jsonify({"error": "Số tiền không hợp lệ"}), 400
+        if amount <= 0:
+            return jsonify({"error": "Số tiền phải lớn hơn 0"}), 400
+
+        data["user_id"] = uid
         tx_id = pipeline.save_verified_transaction(data)
 
         # Nếu có splits (chia tiền nhóm) → tạo bản ghi chia tiền
@@ -259,48 +316,52 @@ def handle_transactions():
         return jsonify({"success": True, "transaction_id": tx_id}), 201
 
     # GET
-    user_id = request.args.get("user_id", 1, type=int)
     limit = request.args.get("limit", 50, type=int)
-    transactions = db.get_recent_transactions(user_id=user_id, limit=limit)
-    if not transactions:
-        for fid in (1, 2):
-            if fid != user_id:
-                fallback_tx = db.get_recent_transactions(user_id=fid, limit=limit)
-                if fallback_tx:
-                    transactions = fallback_tx
-                    break
+    transactions = db.get_recent_transactions(user_id=uid, limit=limit)
     return jsonify(transactions)
 
 
 @app.route("/api/transactions/<int:tx_id>", methods=["DELETE"])
 def delete_transaction(tx_id):
-    """Xóa giao dịch."""
-    success = db.delete_transaction(tx_id)
-    if success:
+    """Xóa giao dịch (kiểm tra JWT & quyền sở hữu)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    owner_err = _check_record_owner("transactions", tx_id, uid, "giao dịch")
+    if owner_err:
+        return owner_err
+    if db.delete_transaction(tx_id):
         return jsonify({"success": True})
     return jsonify({"error": "Không tìm thấy giao dịch"}), 404
 
 
 @app.route("/api/transactions/range", methods=["GET"])
 def get_transactions_range():
-    """Lấy giao dịch theo khoảng ngày (query: user_id, start_date, end_date)."""
-    user_id = request.args.get("user_id", 1, type=int)
+    """Lấy giao dịch theo khoảng ngày (yêu cầu JWT)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     start_date = request.args.get("start_date", "2020-01-01")
     end_date = request.args.get("end_date", "2099-12-31")
-    transactions = db.get_transactions_by_date_range(user_id, start_date, end_date)
+    transactions = db.get_transactions_by_date_range(uid, start_date, end_date)
     return jsonify(transactions)
 
 
 @app.route("/api/sync", methods=["POST"])
 def sync_transactions():
-    """Đồng bộ giao dịch hai chiều giữa Mobile App (SQLite) và Web Server."""
+    """Đồng bộ giao dịch hai chiều giữa Mobile App (SQLite) và Web Server (yêu cầu JWT)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     data = request.json or {}
-    user_id = data.get("user_id", 1)
     client_transactions = data.get("transactions", [])
 
     synced_count = 0
     for tx in client_transactions:
-        amount = float(tx.get("amount", 0))
+        try:
+            amount = float(tx.get("amount", 0))
+        except (TypeError, ValueError):
+            continue
         if amount <= 0:
             continue
         merchant = tx.get("merchant_name") or tx.get("merchantName", "Giao dịch")
@@ -310,7 +371,7 @@ def sync_transactions():
         notes = tx.get("notes", "")
 
         tx_payload = {
-            "user_id": user_id,
+            "user_id": uid,
             "merchant_name": merchant,
             "amount": amount,
             "type": tx_type,
@@ -323,7 +384,7 @@ def sync_transactions():
         db.add_transaction(tx_payload)
         synced_count += 1
 
-    server_transactions = db.get_recent_transactions(user_id=user_id, limit=50)
+    server_transactions = db.get_recent_transactions(user_id=uid, limit=50)
     return jsonify({
         "success": True,
         "synced_count": synced_count,
@@ -337,18 +398,22 @@ def sync_transactions():
 # ==================================================================
 @app.route("/api/stats", methods=["GET"])
 def get_stats():
-    """Lấy số liệu thống kê Dashboard."""
-    user_id = request.args.get("user_id", 1, type=int)
-    stats = db.get_summary_stats(user_id=user_id)
+    """Lấy số liệu thống kê Dashboard (yêu cầu JWT)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    stats = db.get_summary_stats(user_id=uid)
     return jsonify(stats)
 
 
 @app.route("/api/stats/chart", methods=["GET"])
 def get_chart_data():
-    """Lấy dữ liệu biểu đồ chi tiêu theo tháng."""
-    user_id = request.args.get("user_id", 1, type=int)
+    """Lấy dữ liệu biểu đồ chi tiêu theo tháng (yêu cầu JWT)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
     months = request.args.get("months", 6, type=int)
-    data = db.get_monthly_chart_data(user_id=user_id, months=months)
+    data = db.get_monthly_chart_data(user_id=uid, months=months)
     return jsonify(data)
 
 
@@ -686,16 +751,21 @@ def google_auth_redirect_callback():
 # ==================================================================
 @app.route("/api/users", methods=["GET"])
 def list_users():
-    """Lấy danh sách thành viên."""
-    users_list = db.get_users()
-    return jsonify(users_list)
+    """Lấy thông tin tài khoản hiện tại theo JWT."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    user = db.get_user(uid)
+    return jsonify([user] if user else [])
 
 
 @app.route("/api/users/current", methods=["GET"])
 def current_user():
-    """Lấy thông tin tài khoản người dùng hiện tại."""
-    user_id = request.args.get("user_id", 1, type=int)
-    user = db.get_user(user_id)
+    """Lấy thông tin tài khoản người dùng hiện tại (yêu cầu JWT)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    user = db.get_user(uid)
     if user:
         return jsonify(user)
     return jsonify({"error": "Không tìm thấy người dùng"}), 404
@@ -703,15 +773,21 @@ def current_user():
 
 @app.route("/api/users/<int:user_id>", methods=["GET", "PUT"])
 def user_detail(user_id):
-    """GET: Lấy thông tin user. PUT: Cập nhật thông tin user."""
+    """GET: Lấy thông tin user. PUT: Cập nhật thông tin user (yêu cầu JWT & chính chủ)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    if int(user_id) != uid:
+        return jsonify({"error": "Không có quyền truy cập hồ sơ người dùng khác"}), 403
+
     if request.method == "PUT":
         data = request.json or {}
-        success = db.update_user(user_id, data)
+        success = db.update_user(uid, data)
         if success:
-            return jsonify({"success": True, "user": db.get_user(user_id)})
+            return jsonify({"success": True, "user": db.get_user(uid)})
         return jsonify({"error": "Cập nhật thất bại"}), 400
 
-    user = db.get_user(user_id)
+    user = db.get_user(uid)
     if user:
         return jsonify(user)
     return jsonify({"error": "Không tìm thấy người dùng"}), 404
@@ -719,7 +795,13 @@ def user_detail(user_id):
 
 @app.route("/api/users/<int:user_id>/avatar", methods=["POST"])
 def upload_avatar(user_id):
-    """Upload ảnh đại diện cho user."""
+    """Upload ảnh đại diện cho user (yêu cầu JWT & chính chủ)."""
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+    if int(user_id) != uid:
+        return jsonify({"error": "Không có quyền cập nhật ảnh đại diện người dùng khác"}), 403
+
     if "avatar" not in request.files:
         return jsonify({"error": "Không có file ảnh"}), 400
 
@@ -728,11 +810,11 @@ def upload_avatar(user_id):
         return jsonify({"error": "File không hợp lệ"}), 400
 
     ext = file.filename.rsplit(".", 1)[1].lower()
-    avatar_filename = f"avatar_{user_id}_{uuid.uuid4().hex[:8]}.{ext}"
+    avatar_filename = f"avatar_{uid}_{uuid.uuid4().hex[:8]}.{ext}"
     avatar_path = UPLOAD_FOLDER / avatar_filename
     file.save(str(avatar_path))
 
-    db.update_user(user_id, {"avatar_url": f"/uploads/{avatar_filename}"})
+    db.update_user(uid, {"avatar_url": f"/uploads/{avatar_filename}"})
     return jsonify({"success": True, "avatar_url": f"/uploads/{avatar_filename}"})
 
 
@@ -751,54 +833,32 @@ def handle_groups():
 @app.route("/api/budgets", methods=["GET", "POST"])
 def handle_budgets():
     """
-    GET: Lấy danh sách ngân sách kèm chi tiêu thực tế
-    POST: Tạo/cập nhật ngân sách
+    GET: Lấy danh sách ngân sách kèm chi tiêu thực tế (yêu cầu JWT)
+    POST: Tạo/cập nhật ngân sách (yêu cầu JWT)
     """
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+
     if request.method == "POST":
         data = request.json or {}
+        if not data.get("category") or data.get("limit_amount") is None:
+            return jsonify({"error": "Thiếu category hoặc limit_amount"}), 400
+        try:
+            limit_amount = float(data["limit_amount"])
+        except (TypeError, ValueError):
+            return jsonify({"error": "Hạn mức ngân sách không hợp lệ"}), 400
+        if limit_amount <= 0:
+            return jsonify({"error": "Hạn mức ngân sách phải lớn hơn 0"}), 400
         budget_id = db.upsert_budget(
-            data.get("user_id", 1),
+            uid,
             data["category"],
-            float(data["limit_amount"])
+            limit_amount
         )
         return jsonify({"success": True, "budget_id": budget_id}), 201
 
-    user_id = request.args.get("user_id", 1, type=int)
-    budgets = db.get_budgets(user_id=user_id)
+    budgets = db.get_budgets(user_id=uid)
     return jsonify(budgets)
-
-
-def _require_jwt_uid():
-    """Trích xuất và xác thực user_id từ Bearer JWT Token cho bản monolith/Vercel."""
-    import sys
-    root_dir = Path(__file__).resolve().parent.parent.parent
-    if str(root_dir) not in sys.path:
-        sys.path.insert(0, str(root_dir))
-    from services.common.jwt_auth import decode_access_token, extract_bearer_token
-
-    token = extract_bearer_token()
-    if not token:
-        return None, (jsonify({"error": "Yêu cầu Bearer JWT Token"}), 401)
-    try:
-        claims = decode_access_token(token)
-        return int(claims["user_id"]), None
-    except Exception:
-        return None, (jsonify({"error": "JWT Token không hợp lệ hoặc đã hết hạn"}), 401)
-
-
-def _check_record_owner(table: str, record_id: int, uid: int, label: str):
-    if table not in {"budgets", "savings", "recurring_transactions"}:
-        return jsonify({"error": "Bảng dữ liệu không hợp lệ"}), 400
-    with db.get_connection() as conn:
-        cur = conn.cursor()
-        cur.execute(f"SELECT user_id FROM {table} WHERE id = ?", (record_id,))
-        row = cur.fetchone()
-    if not row:
-        return jsonify({"error": f"Không tìm thấy {label}"}), 404
-    owner_id = row["user_id"] if isinstance(row, dict) else row[0]
-    if int(owner_id) != uid:
-        return jsonify({"error": f"Không có quyền thao tác {label} của người khác"}), 403
-    return None
 
 
 @app.route("/api/budgets/<int:budget_id>", methods=["DELETE"])
@@ -821,16 +881,20 @@ def delete_budget(budget_id):
 @app.route("/api/savings", methods=["GET", "POST"])
 def handle_savings():
     """
-    GET: Lấy danh sách mục tiêu tiết kiệm
-    POST: Tạo mục tiêu tiết kiệm mới
+    GET: Lấy danh sách mục tiêu tiết kiệm (yêu cầu JWT)
+    POST: Tạo mục tiêu tiết kiệm mới (yêu cầu JWT)
     """
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+
     if request.method == "POST":
-        data = request.json or {}
+        data = dict(request.json or {})
+        data["user_id"] = uid
         saving_id = db.create_saving(data)
         return jsonify({"success": True, "saving_id": saving_id}), 201
 
-    user_id = request.args.get("user_id", 1, type=int)
-    savings = db.get_savings(user_id=user_id)
+    savings = db.get_savings(user_id=uid)
     return jsonify(savings)
 
 
@@ -861,16 +925,20 @@ def saving_detail(saving_id):
 @app.route("/api/recurring", methods=["GET", "POST"])
 def handle_recurring():
     """
-    GET: Lấy danh sách giao dịch định kỳ
-    POST: Tạo giao dịch định kỳ mới
+    GET: Lấy danh sách giao dịch định kỳ (yêu cầu JWT)
+    POST: Tạo giao dịch định kỳ mới (yêu cầu JWT)
     """
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+
     if request.method == "POST":
-        data = request.json or {}
+        data = dict(request.json or {})
+        data["user_id"] = uid
         rec_id = db.create_recurring(data)
         return jsonify({"success": True, "recurring_id": rec_id}), 201
 
-    user_id = request.args.get("user_id", 1, type=int)
-    recurring = db.get_recurring(user_id=user_id)
+    recurring = db.get_recurring(user_id=uid)
     return jsonify(recurring)
 
 
@@ -977,9 +1045,12 @@ def llm_config():
 @app.route("/api/ai/spending-summary", methods=["POST", "GET"])
 def ai_spending_summary():
     """
-    Tóm tắt báo cáo chi tiêu và đề xuất hành động cụ thể bằng Gemini LLM,
-    liên kết trực tiếp với các tính năng: Ngân sách, Tiết kiệm, Định kỳ, Quét bill, Chia tiền.
+    Tóm tắt báo cáo chi tiêu và đề xuất hành động cụ thể bằng Gemini LLM (yêu cầu JWT).
     """
+    uid, auth_err = _require_jwt_uid()
+    if auth_err:
+        return auth_err
+
     data = request.json if request.is_json else {}
     client_txs = data.get("transactions")
     client_budgets = data.get("budgets", [])
@@ -999,8 +1070,7 @@ def ai_spending_summary():
             for t in client_txs
         ]
     else:
-        user_id = request.args.get("user_id", 1, type=int)
-        txs = db.get_recent_transactions(user_id=user_id, limit=100)
+        txs = db.get_recent_transactions(user_id=uid, limit=100)
 
     expense_txs = [t for t in txs if t.get("type") == "expense"]
     income_txs = [t for t in txs if t.get("type") == "income"]
