@@ -194,6 +194,7 @@ def proxy_api(subpath: str):
     }
     fwd_headers["X-Forwarded-By"] = "vixinh-api-gateway"
 
+    upstream_timeout = 120 if service_key == "receipt" else 60
     try:
         upstream = requests.request(
             method=request.method,
@@ -201,7 +202,7 @@ def proxy_api(subpath: str):
             params=request.args,
             headers=fwd_headers,
             data=request.get_data(),
-            timeout=60,
+            timeout=upstream_timeout,
         )
     except requests.RequestException as exc:
         return jsonify({

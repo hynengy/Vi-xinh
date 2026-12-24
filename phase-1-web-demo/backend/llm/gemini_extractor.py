@@ -250,14 +250,12 @@ class GoogleMLKitEngine:
             }
         }
 
-        # Các model hỗ trợ generateContent của Google AI Studio (ưu tiên Flash Multimodal)
+        # Các model hỗ trợ generateContent của Google AI Studio (ưu tiên Flash Multimodal nhanh)
         models = (
             "gemini-flash-lite-latest",
             "gemini-flash-latest",
-            "gemini-1.5-flash",
-            "gemini-1.5-flash-latest",
             "gemini-2.0-flash",
-            "gemini-1.5-pro",
+            "gemini-1.5-flash",
         )
         last_err = None
         for model in models:
@@ -269,7 +267,7 @@ class GoogleMLKitEngine:
                 method="POST"
             )
             try:
-                with urllib.request.urlopen(req, timeout=45) as r:
+                with urllib.request.urlopen(req, timeout=20) as r:
                     res_data = json.loads(r.read().decode("utf-8"))
                     cand = res_data.get("candidates", [])
                     if cand:
