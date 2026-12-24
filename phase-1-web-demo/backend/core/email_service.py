@@ -1,6 +1,5 @@
 """
 Module gửi Email OTP thực tế cho hệ thống Ví Xinh qua SMTP (Gmail / Custom SMTP).
-Phụ trách: Thành viên 5 (Nguyễn Việt Anh)
 """
 import html
 import logging

@@ -1,6 +1,5 @@
 """
 Ứng Dụng Web Server & REST API "Ví Xinh"
-Phối hợp kỹ thuật: Thành viên 5 (Nguyễn Việt Anh) & Thành viên 3 (Lê Tiến Quân)
 """
 import os
 import uuid
@@ -63,7 +62,7 @@ def allowed_file(filename: str) -> bool:
 
 
 # ==================================================================
-#  SERVE FRONTEND PAGES (Thành viên 4: Lê Ngọc Duy)
+#  SERVE FRONTEND PAGES
 # ==================================================================
 @app.route("/")
 def index():

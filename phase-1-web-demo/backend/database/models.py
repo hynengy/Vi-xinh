@@ -1,6 +1,5 @@
 """
 Cấu Trúc Dữ Liệu & Models CSDL
-Phụ trách: Thành viên 2 - Lê Thị Dịu
 """
 from dataclasses import dataclass, field
 from typing import Optional, List

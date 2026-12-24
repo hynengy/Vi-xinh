@@ -1,6 +1,5 @@
 """
 Unit Test Cho Nghiệp Vụ Chia Tiền Ví Nhóm (Split Bill)
-Phụ trách: Thành viên 2 (Lê Thị Dịu) & Toàn nhóm kiểm thử
 """
 import pytest
 import sys

@@ -3,7 +3,6 @@
 ĐỒ ÁN THỰC TẬP CHUYÊN MÔN - ỨNG DỤNG "VÍ XINH"
 HƯỚNG 3: ỨNG DỤNG MÔ HÌNH NGÔN NGỮ LỚN (LLM API)
 MODULE: PROMPT ENGINEERING & STRUCTURED OUTPUT JSON SCHEMA
-PHỤ TRÁCH: NHÓM DỰ ÁN (PROMPT & STRUCTURED OUTPUT)
 =============================================================================
 Mô tả:
 - Chứa System Prompt, Few-Shot Rules và JSON Schema chuẩn phục vụ trích xuất

@@ -1,6 +1,5 @@
 """
 Service 4: Budget, Savings & Recurring Service (Port 8004)
-Phụ trách: Lê Thị Dịu
 Chức năng: Quản lý hạn mức ngân sách, cảnh báo vượt ngưỡng 80%, hũ tiết kiệm và chi tiêu định kỳ.
 Giao tiếp liên dịch vụ: Gọi Transaction Service qua HTTP REST (truyền kèm JWT) để tính chi tiêu thực tế.
 """

@@ -1,6 +1,5 @@
 """
 Unit Test Cho Module Quản Lý CSDL (DatabaseManager)
-Phụ trách: Thành viên 2 (Lê Thị Dịu) & Thành viên 5 (Nguyễn Việt Anh)
 """
 import pytest
 import sys

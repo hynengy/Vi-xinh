@@ -1,6 +1,5 @@
 """
 Module Tích Hợp Pipeline Toàn Diện (Multimodal LLM -> Validation -> Review -> Database)
-Phụ trách: Thành viên 5 - Nguyễn Việt Anh
 Nhiệm vụ: Kết nối các thành phần kỹ thuật, điều phối luồng dữ liệu trích xuất LLM mượt mà
 """
 import logging

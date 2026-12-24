@@ -1,6 +1,5 @@
 """
 Module Database & Group Wallet - Ví Xinh
-Phụ trách: Thành viên 2 - Lê Thị Dịu
 """
 from .models import (
     User, Category, Group, GroupMember,

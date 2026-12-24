@@ -3,7 +3,6 @@
 ĐỒ ÁN THỰC TẬP CHUYÊN MÔN - ỨNG DỤNG "VÍ XINH"
 HƯỚNG 3: ỨNG DỤNG MÔ HÌNH NGÔN NGỮ LỚN (LLM API)
 MODULE: MULTIMODAL LLM RECEIPT EXTRACTOR (GOOGLE GEMINI API)
-PHỤ TRÁCH: NHÓM DỰ ÁN
 =============================================================================
 Trọng tâm Hướng 3:
 - Gọi Google Gemini Multimodal API từ Backend để trích xuất hóa đơn trực tiếp.

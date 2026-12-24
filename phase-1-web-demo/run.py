@@ -1,6 +1,5 @@
 """
 File Khởi Chạy Web Demo "Ví Xinh"
-Phụ trách điều phối: Thành viên 5 - Nguyễn Việt Anh
 Sử dụng:
     python run.py
 """

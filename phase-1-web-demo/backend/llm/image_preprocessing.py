@@ -2,7 +2,6 @@
 =============================================================================
 ĐỒ ÁN THỰC TẬP CHUYÊN MÔN - ỨNG DỤNG "VÍ XINH"
 MODULE: TIỀN XỬ LÝ ẢNH HÓA ĐƠN (IMAGE PREPROCESSING)
-PHỤ TRÁCH: NHÓM DỰ ÁN
 =============================================================================
 Mô tả nhiệm vụ:
 - Cân chỉnh góc nghiêng (Deskew) khi người dùng chụp ảnh bị xéo/lệch.

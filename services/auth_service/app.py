@@ -1,6 +1,5 @@
 """
 Service 1: Auth & User Service (Port 8001)
-Phụ trách: Lê Ngọc Duy
 Chức năng: Đăng ký, Đăng nhập, OTP Email SMTP, Đổi mật khẩu, Cấp & xác thực JWT Token, Quản lý hồ sơ người dùng.
 """
 import os

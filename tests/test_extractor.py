@@ -1,6 +1,5 @@
 """
 Unit Test Cho Bộ Bóc Tách Regex (Extractor)
-Phụ trách: Thành viên 4 (Lê Ngọc Duy) & Toàn nhóm kiểm thử
 """
 import pytest
 import sys

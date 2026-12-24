@@ -1,6 +1,5 @@
 """
 Service 5: Analytics & AI Financial Advisor Service (Port 8005)
-Phụ trách: Nguyễn Việt Anh
 Chức năng: Service Composition - gọi Transaction Service & Budget Service qua HTTP để thống kê Dashboard,
 vẽ dữ liệu biểu đồ theo tháng và gọi Gemini AI đưa ra lời khuyên tài chính cá nhân hóa.
 """

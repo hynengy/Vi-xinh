@@ -1,6 +1,5 @@
 # BỘ DỮ LIỆU HÓA ĐƠN MẪU (TEST CASES)
 
-> Phụ trách: **Toàn bộ 05 thành viên nhóm cùng thu thập và đóng góp.**
 
 ## 1. Yêu cầu tập dữ liệu kiểm thử
 Để đánh giá toàn diện độ chính xác của Pipeline OCR và Regex qua cả 2 giai đoạn, nhóm cần thu thập tối thiểu 20-30 ảnh hóa đơn thực tế theo các phân loại sau:

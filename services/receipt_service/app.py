@@ -1,6 +1,5 @@
 """
 Service 2: Receipt AI Extraction Service (Port 8002)
-Phụ trách: Nguyễn Thúy Hiền
 Chức năng: Tiếp nhận ảnh hóa đơn, gọi Google Gemini Multimodal API + Regex Validator để bóc tách dữ liệu có cấu trúc.
 """
 import os

@@ -1,6 +1,5 @@
 """
 Module Xử Lý Logic Ví Nhóm & Thuật Toán Chia Tiền (Split Bill)
-Phụ trách: Thành viên 2 - Lê Thị Dịu
 Nhiệm vụ: Tính toán chia đều chi phí nhóm, theo dõi ai nợ ai và kết toán công nợ
 """
 from typing import List, Dict, Any, Optional

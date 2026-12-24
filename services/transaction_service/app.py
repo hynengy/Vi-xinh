@@ -1,6 +1,5 @@
 """
 Service 3: Transaction & Sync Service (Port 8003)
-Phụ trách: Lê Tiến Quân
 Chức năng: Quản lý CRUD giao dịch thu/chi, lọc theo khoảng ngày, danh mục chi tiêu và đồng bộ dữ liệu đa thiết bị.
 """
 import os

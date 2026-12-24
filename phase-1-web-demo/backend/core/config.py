@@ -1,6 +1,5 @@
 """
 Cấu hình hệ thống Ví Xinh (Phase 1: Web Demo)
-Phụ trách: Thành viên 5 - Nguyễn Việt Anh
 """
 import os
 from pathlib import Path
