@@ -108,22 +108,32 @@ def serve_static(filename):
 # ==================================================================
 #  JWT AUTH HELPER (DÙNG CHUNG CHO MONOLITH / VERCEL)
 # ==================================================================
-def _require_jwt_uid():
-    """Trích xuất và xác thực user_id từ Bearer JWT Token cho bản monolith/Vercel."""
+def _load_jwt_helpers():
+    """Tải JWT helper từ services/common nếu có, fallback về backend/core/jwt_helper trên Vercel."""
     import sys
     root_dir = Path(__file__).resolve().parent.parent.parent
     if str(root_dir) not in sys.path:
         sys.path.insert(0, str(root_dir))
-    from services.common.jwt_auth import decode_access_token, extract_bearer_token
+    try:
+        from services.common.jwt_auth import create_access_token, decode_access_token, extract_bearer_token
+        return create_access_token, decode_access_token, extract_bearer_token
+    except ImportError:
+        from .core.jwt_helper import create_access_token, decode_access_token, extract_bearer_token
+        return create_access_token, decode_access_token, extract_bearer_token
+
+
+def _require_jwt_uid():
+    """Trích xuất và xác thực user_id từ Bearer JWT Token cho bản monolith/Vercel."""
+    _, decode_access_token, extract_bearer_token = _load_jwt_helpers()
 
     token = extract_bearer_token()
     if not token:
-        return None, (jsonify({"error": "Yêu cầu Bearer JWT Token"}), 401)
+        return None, (jsonify({"error": "Yêu cầu Bearer JWT Token. Vui lòng đăng xuất và đăng nhập lại."}), 401)
     try:
         claims = decode_access_token(token)
         return int(claims["user_id"]), None
     except Exception:
-        return None, (jsonify({"error": "JWT Token không hợp lệ hoặc đã hết hạn"}), 401)
+        return None, (jsonify({"error": "JWT Token không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại."}), 401)
 
 
 def _check_record_owner(table: str, record_id: int, uid: int, label: str):
@@ -426,10 +436,7 @@ OTP_STORE = {}
 def _issue_jwt_for_user(user: dict) -> str:
     """Tạo JWT token tương thích microservices khi người dùng đăng nhập."""
     try:
-        root_dir = Path(__file__).resolve().parent.parent.parent
-        if str(root_dir) not in sys.path:
-            sys.path.insert(0, str(root_dir))
-        from services.common.jwt_auth import create_access_token
+        create_access_token, _, _ = _load_jwt_helpers()
         return create_access_token(
             user_id=user["id"],
             email=user.get("email") or user.get("phone"),
